@@ -18,17 +18,29 @@ $width_pix = ALTITUDE_PROFILE_DTM_IMAGE_FILE_WIDTH;
 $height_pix = ALTITUDE_PROFILE_DTM_IMAGE_FILE_HEIGHT;
 
 # Use frontend user input from POST
-$json_unsafe = $_POST['xyz'];
+$json_unsafe = isset($_POST['xyz']) ? $_POST['xyz'] : '[]';
 $array = json_decode($json_unsafe);
+if (!is_array($array) || count($array) > 60000) {
+    echo json_encode(array());
+    exit;
+}
 
 $width_cor = $right - $left;
 $height_cor = $top - $bottom;
 
-$im = imagecreatefrompng($imageFile);
+$rawFile = preg_replace('/\.png$/i', '.raw', $imageFile);
+$localRaw = dirname(__FILE__) . "/../img/hoehenprofil/" . basename($rawFile);
+if (!is_readable($rawFile) && is_readable($localRaw)) {
+    $rawFile = $localRaw;
+}
+
+$expectedSize = $width_pix * $height_pix;
+$fp = (is_readable($rawFile) && filesize($rawFile) >= $expectedSize) ? fopen($rawFile, 'rb') : false;
+$im = $fp ? null : imagecreatefrompng($imageFile);
 
 function getrgb_x($cor)
 {
-    global $left, $right, $width_cor, $width_pix;
+    global $left, $width_cor, $width_pix;
     return ($cor - $left) * $width_pix / $width_cor;
 }
 
@@ -40,15 +52,30 @@ function getrgb_Y($cor)
 
 function getrgb($cor_x, $cor_y)
 {
-    global $im;
+    global $fp, $im, $width_pix, $height_pix;
+    if (!is_numeric($cor_x) || !is_numeric($cor_y)) {
+        return 0;
+    }
     $x = (int) getrgb_x($cor_x);
     $y = (int) getrgb_y($cor_y);
+    if ($x < 0 || $x >= $width_pix || $y < 0 || $y >= $height_pix) {
+        return 0;
+    }
+    if ($fp) {
+        fseek($fp, $y * $width_pix + $x);
+        $byte = fread($fp, 1);
+        return ($byte === false || $byte === '') ? 0 : (int) (4 * ord($byte));
+    }
     $rgb = imagecolorat($im, $x, $y);
     return (int) (4 * $rgb);
 }
 
-for ($i = 0; $i < count($array); $i = $i + 3) {
+$len = count($array);
+for ($i = 0; $i + 1 < $len; $i = $i + 3) {
     $array[$i + 2] = getrgb($array[$i], $array[$i + 1]);
+}
+if ($fp) {
+    fclose($fp);
 }
 
 echo json_encode($array);

@@ -512,14 +512,6 @@ $.widget("mapbender.mb_measure", {
 				$header.append($title).append($close);
 
 				// Body with measurement value and German copy button
-				var $body = $('<div style="display:flex; justify-content:space-between; align-items:flex-start; font-size:12px; line-height:1.6; color:#444; margin-bottom:8px;" />');
-				var $valBox = $('<div style="flex:1; min-width:0;" />');
-				if (m.type === "polygon") {
-					$valBox.append($('<div />').text(m.areaFormatted)).append($('<div />').text(m.perimeterFormatted));
-				} else {
-					$valBox.append($('<div />').text(m.distanceFormatted));
-				}
-
 				// Build German copy text with EPSG
 				var srs = (this._map && typeof this._map.getSrs === "function") ? this._map.getSrs() : (this._srs || "EPSG:25832");
 				var copyText = "";
@@ -538,32 +530,53 @@ $.widget("mapbender.mb_measure", {
 
 				var copySvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a5fb4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
 				var checkSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2e7d32" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+				var makeCopyBtn = function (textToCopy, btnTitle) {
+					return $('<a href="#" style="flex-shrink:0; margin-left:8px; padding:3px 5px; border-radius:4px; border:1px solid #dcdcdc; background:#f9f9f9; display:inline-flex; align-items:center; cursor:pointer;" />')
+						.attr("title", btnTitle)
+						.html(copySvg)
+						.hover(
+							function () { $(this).css("background", "#eef3fc"); },
+							function () { $(this).css("background", "#f9f9f9"); }
+						)
+						.bind("click", function (e) {
+							e.preventDefault();
+							e.stopPropagation();
+							if (navigator.clipboard && navigator.clipboard.writeText) {
+								navigator.clipboard.writeText(textToCopy);
+							} else {
+								var $ta = $('<textarea style="position:absolute;left:-9999px;top:0;" />').val(textToCopy).appendTo("body");
+								$ta.select();
+								document.execCommand("copy");
+								$ta.remove();
+							}
+							var $btn = $(this);
+							$btn.html(checkSvg);
+							setTimeout(function () {
+								$btn.html(copySvg);
+							}, 1500);
+						});
+				};
 
-				var $copyBtn = $('<a href="#" title="Messwert in Zwischenablage kopieren" style="flex-shrink:0; margin-left:8px; padding:3px 5px; border-radius:4px; border:1px solid #dcdcdc; background:#f9f9f9; display:inline-flex; align-items:center; cursor:pointer;" />')
-					.html(copySvg)
-					.hover(
-						function () { $(this).css("background", "#eef3fc"); },
-						function () { $(this).css("background", "#f9f9f9"); }
-					)
-					.bind("click", function (e) {
-						e.preventDefault();
-						e.stopPropagation();
-						if (navigator.clipboard && navigator.clipboard.writeText) {
-							navigator.clipboard.writeText(copyText);
-						} else {
-							var $ta = $('<textarea style="position:absolute;left:-9999px;top:0;" />').val(copyText).appendTo("body");
-							$ta.select();
-							document.execCommand("copy");
-							$ta.remove();
-						}
-						var $btn = $(this);
-						$btn.html(checkSvg);
-						setTimeout(function () {
-							$btn.html(copySvg);
-						}, 1500);
-					});
+				// Body with measurement value and German copy buttons
+				var $body = $('<div style="font-size:12px; line-height:1.6; color:#444; margin-bottom:8px;" />');
+				var $mainRow = $('<div style="display:flex; justify-content:space-between; align-items:flex-start;" />');
+				var $valBox = $('<div style="flex:1; min-width:0;" />');
+				if (m.type === "polygon") {
+					$valBox.append($('<div />').text(m.areaFormatted)).append($('<div />').text(m.perimeterFormatted));
+				} else {
+					$valBox.append($('<div />').text(m.distanceFormatted));
+				}
+				$mainRow.append($valBox).append(makeCopyBtn(copyText, "Messwert in Zwischenablage kopieren"));
+				$body.append($mainRow);
 
-				$body.append($valBox).append($copyBtn);
+				if (m.type === "point" && m.elevationText) {
+					var $elevRow = $('<div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;" />');
+					$elevRow.append($('<div style="flex:1; min-width:0; color:#1f4e79; font-weight:600;" />').text(m.elevationText));
+					if (m.elevation !== null && typeof m.elevation !== "undefined" && isFinite(m.elevation)) {
+						$elevRow.append(makeCopyBtn(Math.round(m.elevation) + " m", "DGM-Höhe in Zwischenablage kopieren"));
+					}
+					$body.append($elevRow);
+				}
 
 				// Footer with Center, Export (GeoJSON, KML), and Delete (consistent Arial font, 11px size, normal weight)
 				var $footer = $('<div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px solid #eee; font-family:Arial,Helvetica,sans-serif; font-size:11px;" />');
@@ -668,6 +681,105 @@ $.widget("mapbender.mb_measure", {
 		});
 
 		$(this.element).mb_hohe("loadFromMeasure", measure.points);
+	},
+
+	_updatePointElevationUI: function (measure) {
+		if (!$(this.element).data("mb_measure") || !this.getMeasureById(measure.id)) return;
+		this._draw();
+		this._trigger("edited", null, { measure: measure, allMeasures: this._completedMeasures });
+	},
+
+	_fetchPointElevation: function (measure) {
+		if (!measure || measure.type !== "point" || !measure.points || measure.points.length === 0) return;
+		if (typeof fetch !== "function" || typeof FormData === "undefined" || typeof Proj4js === "undefined" || !Proj4js.Proj) {
+			measure.elevation = null;
+			measure.elevationText = "Höhe (DGM): nicht verfügbar";
+			this._updatePointElevationUI(measure);
+			return;
+		}
+		if (this._isFetchingElevation) {
+			this._elevQueue = this._elevQueue || [];
+			if (this._elevQueue.indexOf(measure) === -1) {
+				this._elevQueue.push(measure);
+			}
+			return;
+		}
+		var that = this;
+		var pt = measure.points[0].pos;
+		var x = Number(pt.x), y = Number(pt.y);
+		var srs = (this._map && typeof this._map.getSrs === "function") ? this._map.getSrs() : (this._srs || "EPSG:25832");
+		if (srs !== "EPSG:31466") {
+			var source = new Proj4js.Proj(srs);
+			var dest = new Proj4js.Proj("EPSG:31466");
+			if (!source.readyToUse || !dest.readyToUse) {
+				measure.elevation = null;
+				measure.elevationText = "Höhe (DGM): nicht verfügbar";
+				this._updatePointElevationUI(measure);
+				return;
+			}
+			var p2 = Proj4js.transform(source, dest, new Proj4js.Point(x, y));
+			if (!p2 || !isFinite(p2.x) || !isFinite(p2.y)) {
+				measure.elevation = null;
+				measure.elevationText = "Höhe (DGM): nicht verfügbar";
+				this._updatePointElevationUI(measure);
+				return;
+			}
+			x = p2.x;
+			y = p2.y;
+		}
+
+		var reqId = (measure._elevReqId = (measure._elevReqId || 0) + 1);
+		var data = new FormData();
+		data.append("action", "getheigth");
+		data.append("stringxyz", JSON.stringify([x, y, -1]));
+
+		this._isFetchingElevation = true;
+		var ctrl = (typeof AbortController === "function") ? new AbortController() : null;
+		this._elevAbortCtrl = ctrl;
+		var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 10000) : null;
+		var finishFetch = function () {
+			if (timer) clearTimeout(timer);
+			if (that._elevAbortCtrl === ctrl) that._elevAbortCtrl = null;
+			that._isFetchingElevation = false;
+			if (that._elevQueue && that._elevQueue.length > 0 && $(that.element).data("mb_measure")) {
+				while (that._elevQueue.length > 0) {
+					var next = that._elevQueue.shift();
+					if (next && that.getMeasureById(next.id)) {
+						that._fetchPointElevation(next);
+						break;
+					}
+				}
+			}
+		};
+
+		var fetchOpts = { method: "POST", body: data };
+		if (ctrl) fetchOpts.signal = ctrl.signal;
+
+		fetch("../plugins/mb_hohe_weiterleitung.php", fetchOpts).then(function (resp) {
+			if (!resp.ok) throw new Error("HTTP " + resp.status);
+			return resp.text();
+		}).then(function (txt) {
+			if (reqId === measure._elevReqId && that.getMeasureById(measure.id)) {
+				var arr = JSON.parse(txt);
+				var h = (Array.isArray(arr) && arr.length >= 3) ? Number(arr[2]) : NaN;
+				if (isFinite(h) && h > 0) {
+					measure.elevation = h;
+					measure.elevationText = "Höhe (DGM): " + Math.round(h).toLocaleString("de-DE") + " m";
+				} else {
+					measure.elevation = null;
+					measure.elevationText = "Höhe (DGM): außerhalb DGM";
+				}
+				that._updatePointElevationUI(measure);
+			}
+			finishFetch();
+		}).catch(function () {
+			if (reqId === measure._elevReqId && that.getMeasureById(measure.id)) {
+				measure.elevation = null;
+				measure.elevationText = "Höhe (DGM): nicht verfügbar";
+				that._updatePointElevationUI(measure);
+			}
+			finishFetch();
+		});
 	},
 
 	_escapeHtml: function (str) {
@@ -854,8 +966,15 @@ $.widget("mapbender.mb_measure", {
 				}
 
 				that._recalculateMeasure(m);
+				if (m.type === "point") {
+					m.elevation = null;
+					m.elevationText = "Höhe (DGM): wird geladen...";
+				}
 				that._draw();
 				that._trigger("edited", null, { measure: m, allMeasures: that._completedMeasures });
+				if (m.type === "point") {
+					that._fetchPointElevation(m);
+				}
 				that._updateTooltip(m.points[vIndex].mousePos, (!moved && isEdge) ? "Stützpunkt hinzugefügt" : "Punkt verschoben", "Ziehen: Verschieben | Klick: Punkt löschen");
 			});
 	},
@@ -1231,7 +1350,9 @@ $.widget("mapbender.mb_measure", {
 					id: "measure_" + (++this._measureCounter), type: "point", points: pts, totalDistance: 0,
 					centerPos: pt, title: "Punktmessung",
 					distanceFormatted: (isGeo ? ("Länge: " + cX + "°, Breite: " + cY + "°") : ("Rechtswert: " + cX + " m, Hochwert: " + cY + " m")) + " (" + srs + ")",
-					badgeText: cX + ", " + cY
+					badgeText: cX + ", " + cY,
+					elevation: null,
+					elevationText: "Höhe (DGM): wird geladen..."
 				};
 			} else if (isPolygon) {
 				var areaVal = this._currentArea;
@@ -1294,6 +1415,9 @@ $.widget("mapbender.mb_measure", {
 				measure: measureRecord,
 				allMeasures: this._completedMeasures
 			});
+			if (measureRecord.type === "point") {
+				this._fetchPointElevation(measureRecord);
+			}
 		}
 		else {
 			this._measurePoints.push(data.pos);
@@ -1733,6 +1857,12 @@ $.widget("mapbender.mb_measure", {
 	},
 	// the measured geometry will be available, the events will be deleted
 	deactivate: function () {
+		if (this._elevAbortCtrl) {
+			try { this._elevAbortCtrl.abort(); } catch (e) {}
+			this._elevAbortCtrl = null;
+		}
+		this._elevQueue = [];
+		this._isFetchingElevation = false;
 		if (this._isDraggingVertex && typeof Mapbender !== "undefined" && typeof Mapbender.bindPanEvents === "function") Mapbender.bindPanEvents();
 		this.hideMeasurePopup();
 		this._hideTooltip();
