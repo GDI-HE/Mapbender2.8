@@ -171,6 +171,7 @@ Mapbender.events.init.register(function () {
             if (releasedButton === 1 && typeof mod_featureInfo_event === 'function' &&
                 !$('#measure_widget').hasClass('myOnClass') &&
                 !$('#altitudeProfile').hasClass('myOnClass') &&
+                !$('#showCoords_div').hasClass('myOnClass') &&
                 !$('#mapframe1').data('mb_measure')) {
                 mod_featureInfo_event(e);
             }
