@@ -530,6 +530,7 @@ $.widget("mapbender.mb_measure", {
 
 				var copySvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1a5fb4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
 				var checkSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2e7d32" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+				// Shared clipboard button builder for coordinates/measurements and DGM elevation
 				var makeCopyBtn = function (textToCopy, btnTitle) {
 					return $('<a href="#" style="flex-shrink:0; margin-left:8px; padding:3px 5px; border-radius:4px; border:1px solid #dcdcdc; background:#f9f9f9; display:inline-flex; align-items:center; cursor:pointer;" />')
 						.attr("title", btnTitle)
@@ -569,6 +570,7 @@ $.widget("mapbender.mb_measure", {
 				$mainRow.append($valBox).append(makeCopyBtn(copyText, "Messwert in Zwischenablage kopieren"));
 				$body.append($mainRow);
 
+				// Show DGM elevation row (and copy button once loaded) for point measurements
 				if (m.type === "point" && m.elevationText) {
 					var $elevRow = $('<div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;" />');
 					$elevRow.append($('<div style="flex:1; min-width:0; color:#1f4e79; font-weight:600;" />').text(m.elevationText));
@@ -689,6 +691,7 @@ $.widget("mapbender.mb_measure", {
 		this._trigger("edited", null, { measure: measure, allMeasures: this._completedMeasures });
 	},
 
+	// Fetch DGM elevation for a point measurement (queued 1-at-a-time in EPSG:31466 via dtm.php)
 	_fetchPointElevation: function (measure) {
 		if (!measure || measure.type !== "point" || !measure.points || measure.points.length === 0) return;
 		if (typeof fetch !== "function" || typeof FormData === "undefined" || typeof Proj4js === "undefined" || !Proj4js.Proj) {
@@ -697,6 +700,7 @@ $.widget("mapbender.mb_measure", {
 			this._updatePointElevationUI(measure);
 			return;
 		}
+		// Serialize requests 1-at-a-time without blocking map clicks/drags
 		if (this._isFetchingElevation) {
 			this._elevQueue = this._elevQueue || [];
 			if (this._elevQueue.indexOf(measure) === -1) {
@@ -708,6 +712,7 @@ $.widget("mapbender.mb_measure", {
 		var pt = measure.points[0].pos;
 		var x = Number(pt.x), y = Number(pt.y);
 		var srs = (this._map && typeof this._map.getSrs === "function") ? this._map.getSrs() : (this._srs || "EPSG:25832");
+		// dtm.php expects EPSG:31466 (GK2, matching altitudeProfile.conf's dgm10_gk2_bit grid)
 		if (srs !== "EPSG:31466") {
 			var source = new Proj4js.Proj(srs);
 			var dest = new Proj4js.Proj("EPSG:31466");
@@ -966,6 +971,7 @@ $.widget("mapbender.mb_measure", {
 				}
 
 				that._recalculateMeasure(m);
+				// Reset cached DGM height while re-fetching for the moved point
 				if (m.type === "point") {
 					m.elevation = null;
 					m.elevationText = "Höhe (DGM): wird geladen...";
@@ -1415,6 +1421,7 @@ $.widget("mapbender.mb_measure", {
 				measure: measureRecord,
 				allMeasures: this._completedMeasures
 			});
+			// Async background DGM lookup for point measurements (non-blocking)
 			if (measureRecord.type === "point") {
 				this._fetchPointElevation(measureRecord);
 			}

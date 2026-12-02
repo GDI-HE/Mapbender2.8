@@ -1,4 +1,6 @@
 <?php
+// CLI-only helper: converts the 8-bit DTM PNG into an uncompressed .raw grid for fast fseek() lookups in dtm.php.
+// Skips if .raw is already up to date (pass --force to rebuild); writes via .tmp + atomic rename().
 if (php_sapi_name() !== "cli") { http_response_code(403); exit("CLI only\n"); }
 require_once dirname(__FILE__) . "/../conf/altitudeProfile.conf";
 
