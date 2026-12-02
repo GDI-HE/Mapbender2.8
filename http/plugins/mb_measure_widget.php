@@ -165,7 +165,9 @@ var MeasureApi = function (o) {
 					function () { $(this).css("background", "#f0f4f9"); },
 					function () { $(this).css("background", "#fafafa"); }
 				);
-				var labelText = "#" + (idx + 1) + " " + m.title + ": " + m.badgeText;
+				// Append DGM height (m) for point measurements once loaded
+				var elevSuffix = (m.type === "point" && m.elevation !== null && typeof m.elevation !== "undefined" && isFinite(m.elevation)) ? (" | " + Math.round(m.elevation).toLocaleString("de-DE") + " m") : "";
+				var labelText = "#" + (idx + 1) + " " + m.title + ": " + m.badgeText + elevSuffix;
 				var $link = $("<a href='#' style='flex:1; min-width:0; color:#1a5fb4; text-decoration:none; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px;' />")
 					.text(labelText)
 					.attr("title", labelText + " - <?php echo htmlentities(_mb("Click to select and zoom"), ENT_QUOTES, "UTF-8"); ?>")
@@ -248,7 +250,7 @@ var MeasureApi = function (o) {
 		//
 		measureDialog = $(defaultHtml);
 		measureDialog.dialog({
-			width: 350,
+			width: 400,
 			autoOpen: false,
 			position: [o.$target.offset().left+20, o.$target.offset().top+80],
 			open: function() {
