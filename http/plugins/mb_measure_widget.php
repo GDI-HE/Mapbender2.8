@@ -78,8 +78,8 @@ var MeasureApi = function (o) {
 			?></div></div>",
 		informationHtml =
 			"<div class='mb-measure-actions' style='display:none; gap:6px; margin-bottom:8px;'>" +
-				"<button type='button' class='mb-measure-add-btn' style='flex:1; padding:5px 8px; border:1px solid #c2d7ef; border-radius:4px; background:#f0f4f9; color:#1a5fb4; font-size:11px; font-weight:600; cursor:pointer;'>+ <?php echo htmlentities(_mb("Add measurement"), ENT_QUOTES, "UTF-8"); ?></button>" +
-				"<button type='button' class='mb-measure-clear-btn' style='padding:5px 8px; border:1px solid #f1aeb5; border-radius:4px; background:#fff; color:#d93025; font-size:11px; cursor:pointer;'><?php echo htmlentities(_mb("Delete all"), ENT_QUOTES, "UTF-8"); ?></button>" +
+				"<button type='button' class='mb-measure-add-btn' style='flex:1; padding:5px 8px; border:1px solid #c2d7ef; border-radius:4px; background:#f0f4f9; color:#1a5fb4; font-size:11px; font-weight:600; cursor:pointer;'>+ Weitere Messung</button>" +
+				"<button type='button' class='mb-measure-clear-btn' style='padding:5px 8px; border:1px solid #f1aeb5; border-radius:4px; background:#fff; color:#d93025; font-size:11px; cursor:pointer;'>Alle l&ouml;schen</button>" +
 			"</div>" +
 			"<div class='mb-measure-history' style='max-height:120px; overflow-y:auto; margin-bottom:8px;'></div>" +
 			"<div class='mb-measure-prompt' style='color:#555; font-size:12px; margin-bottom:8px; line-height:1.4; display:none;'><?php
