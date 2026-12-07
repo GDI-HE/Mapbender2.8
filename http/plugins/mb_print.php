@@ -1067,6 +1067,12 @@ var PrintPDF = function (options) {
         }
       }
       if ($jqForm.find('[name="map_svg_measures"]').length > 0) {
+        var $measureTarget = $('#mapframe1');
+        if ($measureTarget.data('mb_measure') && typeof $measureTarget.mb_measure === 'function') {
+          try {
+            $measureTarget.mb_measure('prepareForPrint');
+          } catch (e) {}
+        }
         if ($('#measure_canvas svg:first').length) {
           var svgStr = $('#measure_canvas').html();
           /* TODO start bug fix: multiple attributes xmlns="http://www.w3.org/2000/svg" by root svg at IE 9,10,11*/
@@ -1079,6 +1085,11 @@ var PrintPDF = function (options) {
           }
         } else {
           updateFormField(formData, "map_svg_measures", '');
+        }
+        if ($measureTarget.data('mb_measure') && typeof $measureTarget.mb_measure === 'function') {
+          try {
+            $measureTarget.mb_measure('redraw');
+          } catch (e) {}
         }
       }
     }
@@ -1605,31 +1616,42 @@ var PrintPDF = function (options) {
       });
 
       $abfragenDiv.append($("<label class='pfi-abfragen-check'>" + url.title + "</label>").prepend($checkBox));
-
-      var htmlRegex = /([?&]INFO_FORMAT=text\/)html/i;
-      var textRegex = /([?&]INFO_FORMAT=text\/)plain/i;
-
       var $radioHTML = $('<input type="radio" name="pfi-print-format-' + i + '">');
       $abfragenDiv.append($("<label class='pfi-abfragen-radio'>HTML</label>").prepend($radioHTML));
 
       var $radioText = $('<input type="radio" name="pfi-print-format-' + i + '">');
       $abfragenDiv.append($("<label class='pfi-abfragen-radio'>Text</label>").prepend($radioText));
-
-      if (htmlRegex.test(url.request)) {
+       if (url.htmlContent) { // It's a GeoJSON feature
+        url.format = 'html'; // Default to html
         $radioHTML.attr('checked', 'checked');
-      } else if (textRegex.test(url.request)) {
-        $radioText.attr('checked', 'checked');
+
+        $radioHTML.bind('change', function () {
+          url.format = 'html';
+        });
+
+        $radioText.bind('change', function () {
+          url.format = 'text';
+        });
+
+      } else { // It's a WMS feature
+        var htmlRegex = /([?&]INFO_FORMAT=text\/)html/i;
+        var textRegex = /([?&]INFO_FORMAT=text\/)plain/i;
+
+        if (htmlRegex.test(url.request)) {
+          $radioHTML.attr('checked', 'checked');
+        } else if (textRegex.test(url.request)) {
+          $radioText.attr('checked', 'checked');
+        }
+
+        $radioHTML.bind('change', function () {
+          url.request = url.request.replace(textRegex, '$1html');
+        });
+
+        $radioText.bind('change', function () {
+          url.request = url.request.replace(htmlRegex, '$1plain');
+        });
       }
-
-      $radioHTML.bind('change', function () {
-        url.request = url.request.replace(textRegex, '$1html');
-      });
-
-      $radioText.bind('change', function () {
-        url.request = url.request.replace(htmlRegex, '$1plain');
-      });
     });
-
     // Add input fields for print options (title, dpi, comment, scale)
 
     // Legend option checkbox
