@@ -250,7 +250,7 @@ var MeasureApi = function (o) {
 		//
 		measureDialog = $(defaultHtml);
 		measureDialog.dialog({
-			width: 400,
+			width: 440,
 			autoOpen: false,
 			position: [o.$target.offset().left+20, o.$target.offset().top+80],
 			open: function() {
