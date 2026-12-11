@@ -957,6 +957,7 @@ var KmlTree = function(o) {
         'stroke-width', 'fill', 'fill-opacity'];
 
     function escapeHTML(text) {
+        if (text === null || text === undefined) { return ''; }
         return text
                 .toString()
 		.replace(/&/g, '&amp;')
