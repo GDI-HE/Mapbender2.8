@@ -250,6 +250,7 @@ document.addEventListener('click', function(e) {
       sf = new OpenLayers.Control.SelectFeature(bboxFiles);
       mapframe_file_list.addControl(sf);
       sf.activate();
+      sf.handlers.feature.stopDown = false;
     }else{
       var b1 = new OpenLayers.Control.Button({
         trigger: function() { sf.multi.deactivate();sf.square.activate();},
@@ -304,6 +305,7 @@ document.addEventListener('click', function(e) {
 mapframe_file_list.addControl(sf.multi);
 mapframe_file_list.addControl(sf.square);
 sf.multi.activate();
+sf.multi.handlers.feature.stopDown = false;
 
     }
 
