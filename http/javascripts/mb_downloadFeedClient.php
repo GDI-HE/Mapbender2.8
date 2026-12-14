@@ -57,15 +57,30 @@ function updateFormats() {
 	};
 }
 
+function showTab(tabId) {
+	var links = document.querySelectorAll('#mytabs a[data-tab]');
+	for (var i = 0; i < links.length; i++) {
+		var isTarget = links[i].getAttribute('data-tab') === tabId;
+		links[i].parentNode.classList.toggle('active', isTarget);
+	}
+	var panes = document.querySelectorAll('.tab-pane');
+	for (var j = 0; j < panes.length; j++) {
+		panes[j].classList.toggle('active', panes[j].id === tabId);
+	}
+}
+
 function init(){
 	//generate 2 Mapframes
 	//add active class to dataset info before showing map, afterwords remove it!
-	$('#dataset_info').toggleClass('active');
+	var datasetInfoEl = document.getElementById('dataset_info');
+	var representationsEl = document.getElementById('representations');
+	datasetInfoEl.classList.add('active');
 	mapframe_dataset_list = new OpenLayers.Map('mapframe_dataset_list');
-	$('#dataset_info').toggleClass('active');
-	$('#representations').toggleClass('active');
+	datasetInfoEl.classList.remove('active');
+	representationsEl.classList.add('active');
 	mapframe_file_list = new OpenLayers.Map('mapframe_file_list');
-	$('#representations').toggleClass('active');
+	representationsEl.classList.remove('active');
+	showTab('dataset_info');
 	<?php echo "\n".$backgroundLayer_1."\n"?>
 	<?php echo "\n".$backgroundLayer_2."\n"?>
 	//var wms_osm = new OpenLayers.Layer.WMS( "OpenLayers WMS",
@@ -110,88 +125,98 @@ var options = {
   gazetteerFrontImageOn: "../img/button_blue_red/gazetteer3_on.png"
 }
 
-var formContainer = $(document.createElement('form')).attr({'id':'json-autocomplete-gazetteer'}).appendTo('#' + options.id);
-formContainer.submit(function() {
+var formContainer = document.createElement('form');
+formContainer.id = 'json-autocomplete-gazetteer';
+document.getElementById(options.id).appendChild(formContainer);
+formContainer.addEventListener('submit', function(e) {
+  e.preventDefault();
   return false;
 });
 if (options.isDraggable){
   //formContainer.draggable();//problem with print module
 }
-var symbolForInput = $(document.createElement('img')).appendTo(formContainer);
-symbolForInput.attr({'id':'symboldForInputId'});
-symbolForInput.attr({'src':options.gazetteerFrontImageOn});
-symbolForInput.attr({'title':'<?php echo "Geographic names";?>'});
-/*$("#symboldForInputId").click(function() {
-  that.toggleInput();
-});*/
-var inputAddress = $(document.createElement('input')).appendTo(formContainer);
-inputAddress.attr({'id':'geographicName'});
+var symbolForInput = document.createElement('img');
+symbolForInput.id = 'symboldForInputId';
+symbolForInput.src = options.gazetteerFrontImageOn;
+symbolForInput.title = '<?php echo "Geographic names";?>';
+formContainer.appendChild(symbolForInput);
+var inputAddress = document.createElement('input');
+inputAddress.id = 'geographicName';
 //default value
-inputAddress.val('Search for addresses');
-inputAddress.click(function() {
-  inputAddress.val('');
+inputAddress.value = 'Search for addresses';
+inputAddress.addEventListener('click', function() {
+  if (inputAddress.value === 'Search for addresses') {
+    inputAddress.value = '';
+  }
 });
-inputAddress.css('width',options.inputWidth);
+inputAddress.style.width = options.inputWidth + 'px';
+formContainer.appendChild(inputAddress);
 
-$(function() {
-  $( "#geographicName" ).autocomplete({
-    source: function( request, response ) {
-      $.ajax({
-        url: options.gazetteerUrl,
-        dataType: "jsonp",
-        data: {
-          outputFormat: 'json',
-          resultTarget: 'web',
-          searchEPSG: options.searchEpsg,
-          maxResults: options.maxResults,
-          maxRows: options.maxResults,
-          searchText: request.term,
-          featureClass: "P",
-          style: "full",
-          name_startsWith: request.term
-        },
-        success: function( data ) {
-          if (options.isGeonames) {
-            response( $.map( data.geonames, function( item ) {
-              return {
-                label: item.name+" - "+item.fclName+" - "+item.countryName,
-                minx: item.lng-options.latLonZoomExtension,
-                miny: item.lat-options.latLonZoomExtension,
-                maxx: item.lng+options.latLonZoomExtension,
-                maxy: item.lat+options.latLonZoomExtension
-              }
-            }));
-          } else {
-            response( $.map( data.geonames, function( item ) {
-              return {
-                label: item.title,
-                minx: item.minx,
-                miny: item.miny,
-                maxx: item.maxx,
-                maxy: item.maxy
-              }
-            }));
-          }
+var suggestionsList = document.createElement('ul');
+suggestionsList.id = 'gaz_suggestions';
+suggestionsList.className = 'gaz-suggestions';
+suggestionsList.style.display = 'none';
+formContainer.appendChild(suggestionsList);
+
+var gazDebounceTimer = null;
+inputAddress.addEventListener('input', function() {
+  var term = inputAddress.value.trim();
+  clearTimeout(gazDebounceTimer);
+  if (term.length < options.minLength) {
+    suggestionsList.innerHTML = '';
+    suggestionsList.style.display = 'none';
+    return;
+  }
+  gazDebounceTimer = setTimeout(function() {
+    var params = new URLSearchParams({
+      outputFormat: 'json',
+      resultTarget: 'web',
+      searchEPSG: options.searchEpsg,
+      maxResults: options.maxResults,
+      maxRows: options.maxResults,
+      searchText: term,
+      featureClass: 'P',
+      style: 'full',
+      name_startsWith: term
+    });
+    fetch(options.gazetteerUrl + params.toString())
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        suggestionsList.innerHTML = '';
+        var items = (data && data.geonames) ? data.geonames : [];
+        if (items.length === 0) {
+          suggestionsList.style.display = 'none';
+          return;
         }
+        items.forEach(function(item) {
+          var li = document.createElement('li');
+          var label = options.isGeonames ? (item.name + " - " + item.fclName + " - " + item.countryName) : item.title;
+          var minx = options.isGeonames ? (item.lng - options.latLonZoomExtension) : item.minx;
+          var miny = options.isGeonames ? (item.lat - options.latLonZoomExtension) : item.miny;
+          var maxx = options.isGeonames ? (item.lng + options.latLonZoomExtension) : item.maxx;
+          var maxy = options.isGeonames ? (item.lat + options.latLonZoomExtension) : item.maxy;
+          li.textContent = label;
+          li.addEventListener('click', function() {
+            inputAddress.value = label;
+            suggestionsList.innerHTML = '';
+            suggestionsList.style.display = 'none';
+            var bounds = new OpenLayers.Bounds(minx, miny, maxx, maxy);
+            mapframe_file_list.zoomToExtent(bounds);
+          });
+          suggestionsList.appendChild(li);
+        });
+        suggestionsList.style.display = 'block';
+      })
+      .catch(function() {
+        suggestionsList.style.display = 'none';
       });
-    },
-    minLength: options.minLength,
-    delay: options.delay,
-    select: function( event, ui ) {
-      //that.zoomToExtent("EPSG:"+options.searchEpsg,ui.item.minx,ui.item.miny,ui.item.maxx,ui.item.maxy);
-      var bounds= new OpenLayers.Bounds(ui.item.minx,ui.item.miny,ui.item.maxx,ui.item.maxy);
-              mapframe_file_list.zoomToExtent(bounds);
-    },
-    open: function() {
-      $( "#search_field" ).removeClass( "ui-corner-all" ).addClass( "ui-corner-top" );
-      //set zindex of ui-autocomplete to high value to show text above map widget
-      $('.ui-autocomplete').css('z-index', 99999999999999);
-    },
-    close: function() {
-      $( "#search_field" ).removeClass( "ui-corner-top" ).addClass( "ui-corner-all" );
+  }, 200);
+});
 
-    }
-  });
+document.addEventListener('click', function(e) {
+  if (!formContainer.contains(e.target)) {
+    suggestionsList.style.display = 'none';
+  }
 });
 /*
 * end of search form
@@ -270,36 +295,23 @@ sf.multi.activate();
 	//initialize mapframes
 	mapframe_dataset_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
 	mapframe_file_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
+	var tabLinks = document.querySelectorAll('#mytabs a[data-tab]');
+	for (var t = 0; t < tabLinks.length; t++) {
+		tabLinks[t].addEventListener('click', function(e) {
+			e.preventDefault();
+			showTab(this.getAttribute('data-tab'));
+		});
+	}
 	resetForm();
 	//start parsing when no empty string was found in input for url
-	if ($('#download_feed_url').val() != "") {
+	var feedUrlInput = document.getElementById('download_feed_url');
+	if (feedUrlInput && feedUrlInput.value != "") {
 		resetForm();
 		method =  "getServiceFeedObjectFromUrl";
-        	data = $("#download_feed_url").val();
+        	data = feedUrlInput.value;
 		//call server by ajax function
 		callServer(data,method);
 	}
-	//initialize button for load service feed - the first feed will be parsed.
-	$(document).ready(function(e) {
-    		$('#download_feed_button').click(function() {
-			resetForm();
-			method =  "getServiceFeedObjectFromUrl";
-        		data = $("#download_feed_url").val();
-			//call server by ajax function
-			callServer(data,method);
-    		});
-		$('.example_service_feed').click(function() {
-			//alert('click');
-			resetForm();
-			method =  "getServiceFeedObjectFromUrl";
-        		data = $( this ).attr('value');
-			//call server by ajax function
-			callServer(data,method);
-    		});
-		$('#stop_parsing').click(function () {
-  			alert("test");
-		});
-	});
 	//don't show elements of dataset feed
 	//
 }
@@ -309,44 +321,39 @@ function callServer(data,method,id) {
 	if (id === undefined) id = 0;
 	//alert("ajax call begin");
 	if (method == "getServiceFeedObjectFromUrl") {
-		//$("#parse_service_feed_modal").toggle();
-		$("#loading_image_service").css("display","block");
+		document.getElementById("loading_image_service").style.display = "block";
 	}
 	if (method == "getDatasetFeedObjectFromUrl") {
-		//$("#parse_dataset_feed_modal").toggle();
-		$("#loading_image_dataset").css("display","block");
+		document.getElementById("loading_image_dataset").style.display = "block";
 	}
-	$.ajax({
-  		url: '../plugins/mb_downloadFeedServer.php',
-  		type: "post",
-		async: false, //cause reading the first feed may take longer than the second
-		data: {url: data, method: method , id: id},
-       		dataType: "json",
-  		success: function(result) {
-			if (method == "getServiceFeedObjectFromUrl") {
-				//hide modal
-				//$("#parse_dataset_feed_modal").toggle();
-				$("#loading_image_service").css("display","none");
-				//select tab
-				$('#mytabs a[href="#dataset_info"]').tab('show');
-				//draw georss polygons from service feed
-				drawMetadataPolygons(result);
-				//show datasets in a dropdown list
-				showDatasetList(result);
-			}
-			if (method == "getDatasetFeedObjectFromUrl") {
-				//function to draw bboxes of single link to data tile and the corresponding list of tiles
-				//alert("ajax datasetfeed read!");
-				//hide modal
-				//$("#parse_service_feed_modal").toggle();
-				$("#loading_image_dataset").css("display","none");
-				//select tab
-				//$('#mytabs a[href="#representations"]').tab('show');
-				showDatasetEntryList(result, id);
-
-			}
-
- 		}
+	fetch('../plugins/mb_downloadFeedServer.php', {
+		method: 'POST',
+		headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+		body: new URLSearchParams({url: data, method: method, id: id})
+	})
+	.then(function(response) {
+		return response.json();
+	})
+	.then(function(result) {
+		if (method == "getServiceFeedObjectFromUrl") {
+			document.getElementById("loading_image_service").style.display = "none";
+			//select tab
+			showTab('dataset_info');
+			//draw georss polygons from service feed
+			drawMetadataPolygons(result);
+			//show datasets in a dropdown list
+			showDatasetList(result);
+		}
+		if (method == "getDatasetFeedObjectFromUrl") {
+			//function to draw bboxes of single link to data tile and the corresponding list of tiles
+			document.getElementById("loading_image_dataset").style.display = "none";
+			showDatasetEntryList(result, id);
+		}
+	})
+	.catch(function() {
+		document.getElementById("loading_image_service").style.display = "none";
+		document.getElementById("loading_image_dataset").style.display = "none";
+		alert("No parseable content found");
 	});
 	return false;
 }
@@ -354,23 +361,23 @@ function callServer(data,method,id) {
 function resetForm() {
 	//reset form
 	//don't show elements of dataset feed
-	$("#representation_select").css("display","none");
-	$("#representation_info").css("display","none");
-	$("#dataset_information").css("display","none");
-	$("#capabilities_hybrid").css("display","none");
-	$("#label_capabilities_hybrid").css("display","none");
-	$("#label_dataset_select").css("display","none");
+	document.getElementById("representation_select").style.display = "none";
+	document.getElementById("representation_info").style.display = "none";
+	document.getElementById("dataset_information").style.display = "none";
+	document.getElementById("capabilities_hybrid").style.display = "none";
+	document.getElementById("label_capabilities_hybrid").style.display = "none";
+	var labelDatasetSelect = document.getElementById("label_dataset_select");
+	if (labelDatasetSelect) labelDatasetSelect.style.display = "none";
 	//change size of outer fieldset
-	$("#client").css("height","450px");
-	$("#download_link_list").remove();
-	$("#download_link").remove();
-	//$('#dataset_select').remove();
-	$("#tab_header_number_datasets").text("");
-	$("#tab_header_number_representations").text("");
-	$("#number_of_tiles").text("");
-	$('.selectpicker').selectpicker('destroy');
-	//$('.dropdown-toggle').dropdown()
-
+	var clientEl = document.getElementById("client");
+	if (clientEl) clientEl.style.height = "450px";
+	var dlList = document.getElementById("download_link_list");
+	if (dlList) dlList.remove();
+	var dlLink = document.getElementById("download_link");
+	if (dlLink) dlLink.remove();
+	document.getElementById("tab_header_number_datasets").textContent = "";
+	document.getElementById("tab_header_number_representations").textContent = "";
+	document.getElementById("number_of_tiles").textContent = "";
 }
 
 function showDatasetList(featureCollection,id) {
@@ -382,68 +389,74 @@ function showDatasetList(featureCollection,id) {
 		return false;
 	}
 	//remove old dataset select option
-	$('#dataset_select').remove();
+	var oldDatasetSelect = document.getElementById('dataset_select');
+	if (oldDatasetSelect) oldDatasetSelect.remove();
 	//delete identifier anchor
-	$('#dataset_identifier_link').remove();
+	var oldDatasetIdLink = document.getElementById('dataset_identifier_link');
+	if (oldDatasetIdLink) oldDatasetIdLink.remove();
 	//delete capabilities anchor
-	$('#capabilities_link').remove();
+	var oldCapLink = document.getElementById('capabilities_link');
+	if (oldCapLink) oldCapLink.remove();
 	//delete old entries
-	var datasetSelect =  $(document.createElement('select')).appendTo('#dataset_list');
-	datasetSelect.attr({'id':'dataset_select'});
+	var datasetSelect = document.createElement('select');
+	datasetSelect.id = 'dataset_select';
+	document.getElementById('dataset_list').appendChild(datasetSelect);
 	var selectOptions = "";
 	//iterate over all single features which can be identified with the entries of the inspire service feed
 	for(var i=0; i<featureCollection.features.length; ++i) {
 		//fill in first title, rights and abstract in fields
 		if (i == id) {
-			$('#dataset_title').empty();
-			$('#dataset_title').append(featureCollection.features[i].properties.title);
-			$('#dataset_rights').empty();
-			$('#dataset_rights').append(featureCollection.features[i].properties.rights);
-			$('#dataset_abstract').empty();
-			$('#dataset_abstract').append(featureCollection.features[i].properties.summary);
+			var datasetTitleEl = document.getElementById('dataset_title');
+			datasetTitleEl.innerHTML = '';
+			datasetTitleEl.textContent = featureCollection.features[i].properties.title;
+			var datasetRightsEl = document.getElementById('dataset_rights');
+			datasetRightsEl.innerHTML = '';
+			datasetRightsEl.textContent = featureCollection.features[i].properties.rights;
+			var datasetAbstractEl = document.getElementById('dataset_abstract');
+			datasetAbstractEl.innerHTML = '';
+			datasetAbstractEl.textContent = featureCollection.features[i].properties.summary;
 			//add capabilities anchor
-			identifierAnchor =  $(document.createElement('a')).appendTo('#capabilities_hybrid');
-			identifierAnchor.attr({'id':'capabilities_link'});
-			identifierAnchor.attr({'target':'_blank'});
-			identifierAnchor.attr({'href':featureCollection.features[i].properties.capabilitiesLink});
-			identifierAnchor.text(featureCollection.features[i].properties.capabilitiesLink);
+			identifierAnchor = document.createElement('a');
+			identifierAnchor.id = 'capabilities_link';
+			identifierAnchor.target = '_blank';
+			identifierAnchor.href = featureCollection.features[i].properties.capabilitiesLink;
+			identifierAnchor.textContent = featureCollection.features[i].properties.capabilitiesLink;
+			document.getElementById('capabilities_hybrid').appendChild(identifierAnchor);
 			//show hybrid link only if it is there
 			if (typeof featureCollection.features[i].properties.capabilitiesLink !== 'undefined' && featureCollection.features[i].properties.capabilitiesLink !== '' && featureCollection.features[i].properties.capabilitiesLink !== null) {
-				$("#capabilities_hybrid").css("display","block");
-				$("#label_capabilities_hybrid").css("display","block");
+				document.getElementById("capabilities_hybrid").style.display = "block";
+				document.getElementById("label_capabilities_hybrid").style.display = "block";
 			}
 			//add identifier anchor
-			identifierAnchor =  $(document.createElement('a')).appendTo('#dataset_identifier');
-			identifierAnchor.attr({'id':'dataset_identifier_link'});
-			identifierAnchor.attr({'uuid':featureCollection.features[i].properties.fileIdentifier});
-			identifierAnchor.attr({'href':'../php/mod_iso19139ToHtml.php?url='+encodeURIComponent(featureCollection.features[i].properties.metadataLink)});
-			identifierAnchor.attr({'target':'_blank'});
-			identifierAnchor.text(featureCollection.features[i].properties.namespace+"#"+featureCollection.features[i].properties.code);
+			identifierAnchor = document.createElement('a');
+			identifierAnchor.id = 'dataset_identifier_link';
+			identifierAnchor.setAttribute('uuid', featureCollection.features[i].properties.fileIdentifier);
+			identifierAnchor.href = '../php/mod_iso19139ToHtml.php?url='+encodeURIComponent(featureCollection.features[i].properties.metadataLink);
+			identifierAnchor.target = '_blank';
+			identifierAnchor.textContent = featureCollection.features[i].properties.namespace+"#"+featureCollection.features[i].properties.code;
+			document.getElementById('dataset_identifier').appendChild(identifierAnchor);
 		}
 		selectOptions = selectOptions+"<option value='"+featureCollection.features[i].properties.datasetFeedLink+"' url='"+featureCollection.features[i].properties.datasetFeedLink+"' optionid='"+i+"'>"+featureCollection.features[i].properties.title+"</option>";
 
 	}
 	//add number of datasets to tab header
-	$("#tab_header_number_datasets").text(" "+"("+featureCollection.features.length+")");
-	datasetSelect.append(selectOptions);
-	//following has to be enabled for boootstrap selectboxes
-	datasetSelect.addClass('selectpicker');
-	datasetSelect.attr({'data-style':'btn-primary'});
-	datasetSelect.attr({'data-width':'100%'});
-	datasetSelect.attr({'data-live-search':'true'});
-	$("#dataset_information").css("display","block");
-	$("#label_dataset_select").css("display","block");
+	document.getElementById("tab_header_number_datasets").textContent = " ("+featureCollection.features.length+")";
+	datasetSelect.innerHTML = selectOptions;
+	document.getElementById("dataset_information").style.display = "block";
+	var labelDatasetSelect = document.getElementById("label_dataset_select");
+	if (labelDatasetSelect) labelDatasetSelect.style.display = "block";
 	//preselect option
-	$("#dataset_select option[optionid='" + id + "']").attr("selected","selected");
-	$('#dataset_select').bind('change', function() {
-		var $this = $(this);
-		optionSelected = $(this).find('option:selected').attr('optionid');
+	var selectedOpt = datasetSelect.querySelector("option[optionid='" + id + "']");
+	if (selectedOpt) selectedOpt.selected = true;
+	datasetSelect.addEventListener('change', function() {
+		var selectedOption = this.options[this.selectedIndex];
+		optionSelected = selectedOption.getAttribute('optionid');
 		//alert(optionSelected);
 		showDatasetList(featureCollection,optionSelected);
 		//zoom viewer to extent and highlight vector of current extent
 		drawMetadataPolygon(featureCollection.features[optionSelected]);
 		method =  "getDatasetFeedObjectFromUrl";
-        	data = $this.val();
+        	data = this.value;
 		//resetForm();
 		callServer(data,method);
 
@@ -451,7 +464,6 @@ function showDatasetList(featureCollection,id) {
 	method =  "getDatasetFeedObjectFromUrl";
 	//call second feed with first entry for default
         data = featureCollection.features[0].properties.datasetFeedLink;
-	$('.selectpicker').selectpicker('refresh');
 	datasetFeedObject = callServer(data,method);
 }
 
@@ -462,30 +474,26 @@ function showDatasetEntryList(featureCollection, id) {
 		return false;
 	}
 	//remove old select element for the different possible representations (formats, crs, ...)
-	$('#dataset_representation_list').empty();
+	var repListEl = document.getElementById('dataset_representation_list');
+	repListEl.innerHTML = '';
 	//generate new select element
-	var datasetEntrySelect =  $(document.createElement('select')).appendTo('#dataset_representation_list');
-	datasetEntrySelect.attr({'id':'dataset_representation_select'});
+	var datasetEntrySelect = document.createElement('select');
+	datasetEntrySelect.id = 'dataset_representation_select';
+	repListEl.appendChild(datasetEntrySelect);
 	//initialize options
 	var selectROptions = "";
 	//iterate over all possible representations, which are modeled as entries in the dataset feed (here features of the featureCollection)
 	for(var i=0; i<featureCollection.features.length; ++i) {
 		selectROptions = selectROptions+"<option value='"+i+"' url='"+featureCollection.features[i].properties.datasetFeedLink+"'>"+featureCollection.features[i].properties.title+"</option>";
 	}
-	$("#tab_header_number_representations").text(" "+"("+featureCollection.features.length+")");
-	datasetEntrySelect.append(selectROptions);
-	//following has to be enabled for boootstrap selectboxes
-	datasetEntrySelect.addClass('selectpicker');
-	datasetEntrySelect.attr({'data-style':'btn-primary'});
-	datasetEntrySelect.attr({'data-width':'100%'});
-	datasetEntrySelect.selectpicker('refresh');
+	document.getElementById("tab_header_number_representations").textContent = " ("+featureCollection.features.length+")";
+	datasetEntrySelect.innerHTML = selectROptions;
 	fillSectionList(featureCollection, id);
 
-	$('#dataset_representation_select').bind('change', function() {
-		var $this = $(this);
+	datasetEntrySelect.addEventListener('change', function() {
     DlSet.urls = [];
     DlSet.names = [];
-		fillSectionList(featureCollection,$this.val());
+		fillSectionList(featureCollection,this.value);
 
 	});
 }
@@ -493,26 +501,30 @@ function showDatasetEntryList(featureCollection, id) {
 function fillSectionList(featureCollection, k) {
     //console.log(featureCollection)
     bboxFiles.removeAllFeatures();
-		$('#section_option').remove();
+		var secOption = document.getElementById('section_option');
+		if (secOption) secOption.remove();
 		//initialize option string
 		var selectFOptions = "";
 		//count number of links in representation
 		var numberOfLinks = featureCollection.features[k].properties.link.length;
 		if (numberOfLinks >= 1 || numberOfLinks === undefined) {
 			//show list
-			$("#representation_select").css("display","block");
+			document.getElementById("representation_select").style.display = "block";
 			//deactivate mapframe2 by default
-			$("#mapframe_file_list").css("display","none");
+			document.getElementById("mapframe_file_list").style.display = "none";
 			//$("#multi_select").css("display","none");
-			$("#representation_info").css("display","block");
+			document.getElementById("representation_info").style.display = "block";
 			//extent size of outer fieldset
-			$("#client").css("height","730px");
+			var clientEl = document.getElementById("client");
+			if (clientEl) clientEl.style.height = "730px";
 		} else {
 			alert("No links to datasets or parts of them found in feed!");
 		}
-		$("#download_link_list").remove();
-		downloadLinkList = $(document.createElement('ul')).appendTo('#section_list');
-		downloadLinkList.attr({'id':'download_link_list'});
+		var oldDlLinkList = document.getElementById("download_link_list");
+		if (oldDlLinkList) oldDlLinkList.remove();
+		downloadLinkList = document.createElement('ul');
+		downloadLinkList.id = 'download_link_list';
+		document.getElementById('section_list').appendChild(downloadLinkList);
     for (var i = 0; i < numberOfLinks; i++) {
 			if (featureCollection.features[k].properties.link[i]['@attributes'].bbox == '' || featureCollection.features[k].properties.link[i]['@attributes'].bbox === undefined) {
 				//show simple link foreach part
@@ -524,7 +536,7 @@ function fillSectionList(featureCollection, k) {
 					downloadLink = "<li><a target='_blank' value='download_link_"+i+"' href='"+featureCollection.features[k].properties.link[i]['@attributes'].href+"' title='"+featureCollection.features[k].properties.link[i]['@attributes'].title+"'>"+featureCollection.features[k].properties.link[i]['@attributes'].title+" - (~"+featureCollection.features[k].properties.link[i]['@attributes'].length / 1000000 +" MB)"+"</li>";
 				}
 				//append link
-				$('#download_link_list').append(downloadLink);
+				downloadLinkList.insertAdjacentHTML('beforeend', downloadLink);
 				//selectFOptions = selectFOptions+"<option value='"+i+"' url='"+featureCollection.features[k].properties.link[i]['@attributes'].href+"' title='"+featureCollection.features[k].properties.link[i]['@attributes'].title+"'  onclick='window.open(\""+featureCollection.features[k].properties.link[i]['@attributes'].href+"\");'>"+featureCollection.features[k].properties.link[i]['@attributes'].title+"</option>";
 			} else {
         ext = featureCollection.features[k].properties.link[i]['@attributes'].bbox;
@@ -544,13 +556,14 @@ function fillSectionList(featureCollection, k) {
 
                	}
 		//set number of links:
-		$("#number_of_tiles").text(" "+"("+numberOfLinks+"<?php echo " tile(s)"?>"+")");
+		document.getElementById("number_of_tiles").textContent = " ("+numberOfLinks+"<?php echo " tile(s)"?>"+")";
 
 		if (bboxFiles.features.length >= 1) {//TODO
 			//show mapframe
-			$("#mapframe_file_list").css("display","block");
+			document.getElementById("mapframe_file_list").style.display = "block";
 			//extent size of outer fieldset
-			$("#client").css("height","900px");
+			var clientEl = document.getElementById("client");
+			if (clientEl) clientEl.style.height = "900px";
 			bound = bboxFiles.getDataExtent();
 			//Add wms layer from mb_metadata table (bounding_geom column)
 			<?php echo "\n".$metadataPolygonLayer."\n"?>
@@ -562,7 +575,8 @@ function fillSectionList(featureCollection, k) {
       //console.log(bboxFiles.features);
 			bboxFiles.events.on({
 				"featureselected": function(event){
-          var selected_format = document.getElementsByClassName("filter-option pull-left").item(1).innerHTML;
+          var repSelect = document.getElementById("dataset_representation_select");
+          var selected_format = (repSelect && repSelect.selectedIndex >= 0) ? repSelect.options[repSelect.selectedIndex].text : "";
           selected_format = encodeURIComponent(selected_format.split(" ").splice(-1))
 
 					//console.log(event)
@@ -592,7 +606,8 @@ function fillSectionList(featureCollection, k) {
             DlSet.names.push(feature.attributes.title);
           }
 
-      					$("#download_link").remove();
+      					var oldDlLink = document.getElementById("download_link");
+      					if (oldDlLink) oldDlLink.remove();
 
                 // make enties unique, actually a bad workaround because
                 // openlayers click events are x times the selection
@@ -608,22 +623,24 @@ function fillSectionList(featureCollection, k) {
   				}
                 if(DlSet.urls.length > 1){
 
-                    downloadLink = $(document.createElement('a')).appendTo('#section_list');
-    		            downloadLink.attr({'onclick':"sendtodjango()"});
-                    downloadLink.attr({'target':'_blank'});
-                    downloadLink.attr({'id':'download_link'});
-    		            downloadLink.text("<?php echo _mb("Start download, a zip file will be mailed to you!");?>");
+                    downloadLink = document.createElement('a');
+                    downloadLink.setAttribute('onclick', "sendtodjango()");
+                    downloadLink.target = '_blank';
+                    downloadLink.id = 'download_link';
+                    downloadLink.textContent = "<?php echo _mb("Start download, a zip file will be mailed to you!");?>";
+                    document.getElementById('section_list').appendChild(downloadLink);
 
                 }else{
-          					downloadLink = $(document.createElement('a')).appendTo('#section_list');
-          					downloadLink.attr({'href':url});
-          					downloadLink.attr({'target':'_blank'});
-          					downloadLink.attr({'id':'download_link'});
+          					downloadLink = document.createElement('a');
+          					downloadLink.href = url;
+          					downloadLink.target = '_blank';
+          					downloadLink.id = 'download_link';
       					    if (feature.attributes.length == '' || feature.attributes.length === undefined) {
-      						          downloadLink.text(feature.attributes.title);
+      						          downloadLink.textContent = feature.attributes.title;
       					    } else {
-      						          downloadLink.text(feature.attributes.title+" - (~"+feature.attributes.length / 1000000+" MB)");
+      						          downloadLink.textContent = feature.attributes.title+" - (~"+feature.attributes.length / 1000000+" MB)";
       					    }
+          					document.getElementById('section_list').appendChild(downloadLink);
                }
 
               //console.log(DlSet.urls);
@@ -671,30 +688,24 @@ function sendtodjango(){
   data = JSON.stringify(DlJSON)
   //console.log(data)
 
-  $.ajax({
-  type: "POST",
-  url: url,
-  data: data,
-  statusCode: {
-    200: function(responseObject, textStatus, jqXHR) {
-      	alert("<?php echo _mb("Download finished!");?>")
-    },
-    403: function(responseObject, textStatus, jqXHR) {
-      	alert("<?php echo _mb("Unauthorized!");?>")
-    },
-    400: function(responseObject, textStatus, jqXHR) {
-      	alert("<?php echo _mb("No space left, please try again later!!");?>")
-    },
-    409: function(responseObject, textStatus, jqXHR) {
-     	alert("<?php echo _mb("Maximum 20 tiles allowed!");?>")
-    },
-    418: function(responseObject, textStatus, jqXHR) {
-     	alert("<?php echo _mb("Host not in whitelist, please contact an Administrator!");?>")
-    },
-    500: function(responseObject, textStatus, jqXHR) {
-     	alert("<?php echo _mb("Something went wrong, please contact an Administrator!");?>")
+  fetch(url, {
+    method: "POST",
+    body: data
+  }).then(function(response) {
+    if (response.status === 200) {
+      alert("<?php echo _mb("Download finished!");?>");
+    } else if (response.status === 403) {
+      alert("<?php echo _mb("Unauthorized!");?>");
+    } else if (response.status === 400) {
+      alert("<?php echo _mb("No space left, please try again later!!");?>");
+    } else if (response.status === 409) {
+      alert("<?php echo _mb("Maximum 20 tiles allowed!");?>");
+    } else if (response.status === 418) {
+      alert("<?php echo _mb("Host not in whitelist, please contact an Administrator!");?>");
+    } else if (response.status === 500) {
+      alert("<?php echo _mb("Something went wrong, please contact an Administrator!");?>");
     }
-}});
+  });
 
 sf.square.unselectAll();
 alert("<?php echo _mb("Download started, email will be send to ");?>".concat(DlSet.user_email))

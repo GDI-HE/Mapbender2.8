@@ -53,9 +53,6 @@ $localeObj->setCurrentLocale($languageCode);
 <meta http-equiv="content-style-type" content="text/css" />
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
 <link rel="stylesheet" href="../extensions/OpenLayers-2.13.1/theme/default/style.css" type="text/css" />
-<link type="text/css" href="../extensions/jquery-ui-1.12.1/jquery-ui.min.css" rel="Stylesheet" />
-<link rel="stylesheet" href="../extensions/bootstrap-3.3.6-dist/css/bootstrap.min.css" type="text/css" />
-<link rel="stylesheet" href="../extensions/bootstrap-select-1.9.3/dist/css/bootstrap-select.css" type="text/css" />
 <style type="text/css">
 
 
@@ -76,19 +73,21 @@ a { cursor: pointer; }
 .navigateItemActive:after {
     content: url("../extensions/OpenLayers-2.13.1/img/move.png");
 }
-body {max-width: 921px;}
-body,td, form, input, select{
-  font-size: 12px;
-  line-height: 16px;
-  font-family: "Verdana","Arial",sans-serif;
-  color: black;
-  margin-top: 10px;
-  margin-bottom: 10px;
-  margin-right: 10px;
-  margin-left: 10px;
-}
-.nav-tabs > li.active > a, .nav-tabs > li.active > a:focus, .nav-tabs > li.active > a:hover {background-color:#f8f8f8;}
-.navbar-brand{font-size:14px;}
+body {max-width: 921px; margin: 10px auto; padding: 0 10px; font-size: 13px; line-height: 1.5; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #222;}
+.client-header {display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 12px; background: #f5f7fa; border: 1px solid #ddd; border-radius: 4px;}
+.client-title {font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px;}
+.client-user {font-size: 12px; color: #555;}
+.nav-tabs {display: flex; list-style: none; padding: 0; margin: 0; border-bottom: 1px solid #ddd; gap: 4px;}
+.nav-tabs li a {display: block; padding: 8px 14px; text-decoration: none; color: #444; border: 1px solid transparent; border-radius: 4px 4px 0 0;}
+.nav-tabs li.active a {background-color: #f8f8f8; border-color: #ddd #ddd #f8f8f8; color: #000; font-weight: 600; margin-bottom: -1px;}
+.tab-pane {display: none;}
+.tab-pane.active {display: block;}
+#dataset_select, #dataset_representation_select {width: 100%; padding: 6px 8px; border: 1px solid #ccc; border-radius: 4px; background: #fff;}
+#search_field {position: relative; margin-bottom: 8px;}
+#geographicName {padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px;}
+.gaz-suggestions {position: absolute; left: 0; top: 100%; z-index: 2000; background: #fff; border: 1px solid #ccc; border-radius: 4px; list-style: none; margin: 2px 0 0; padding: 0; max-height: 220px; overflow-y: auto; min-width: 300px; box-shadow: 0 2px 6px rgba(0,0,0,0.12);}
+.gaz-suggestions li {padding: 6px 10px; cursor: pointer;}
+.gaz-suggestions li:hover {background: #eef3f9;}
 div, p a {overflow-wrap:break-word;word-wrap: break-word;}
 div.olControlZoom{left:12px}
 .olControlPanPanel{margin-top:70px;left:9px;}
@@ -132,11 +131,7 @@ select {max-width: 100%;}
   max-height: 600px;
   border: 1px solid #ccc;
 }
-.bootstrap-select {
-  z-index: 1500;
-}
-.example_service_feed {cursor:pointer;}
-#input_feed_url, #dataset_info, #representations {
+#dataset_info, #representations {
   background-color: #f8f8f8;
   border-bottom: 1px solid #ddd;
   border-bottom-left-radius: 4px;
@@ -148,38 +143,17 @@ select {max-width: 100%;}
 </style>
 <!--<script src="../extensions/OpenLayers-2.13.1/OpenLayers.mobile.js"></script>//TODO: bugs with control panels-->
 <script src="../extensions/OpenLayers-2.13.1/OpenLayers.js"></script>
-<script src="../extensions/jquery-1.12.0.min.js"></script>
-<script src="../extensions/jquery-ui-1.12.1/jquery-ui.min.js"></script>
-<script src="../extensions/bootstrap-3.3.6-dist/js/bootstrap.min.js"></script>
-<script src="../extensions/bootstrap-select-1.9.3/dist/js/bootstrap-select.min.js"></script>
-<script src="../extensions/bootstrap-select-1.9.3/dist/js/i18n/defaults-de_DE.js"></script>
 <script src="../javascripts/mb_downloadFeedClient.php"></script>
 </head>
 <body onload="init()">
-<!-- Navbar -->
-<nav class="navbar navbar-default">
-  <div class="container-fluid">
-    <!-- Titel und Schalter werden für eine bessere mobile Ansicht zusammengefasst -->
-    <div class="navbar-header">
-      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-target="#bs-example-navbar-collapse-1" aria-expanded="false">
-        <span class="sr-only">Navigation ein-/ausblenden</span>
-        <span class="icon-bar"></span>
-        <span class="icon-bar"></span>
-        <span class="icon-bar"></span>
-      </button>
-      <a style="float:none;display:block;padding:10px 15px;height:auto;" class="navbar-brand" href="#"><?php echo _mb("INSPIRE ATOM Feed Client");?>
-      <img style="display:inline;margin-right:7px;" alt="INSPIRE symbol" src="../img/misc/inspire_eu_klein.png" title="INSPIRE">
-      <img style="display:inline;margin-right:7px;" alt="European Union symbol" src="../img/misc/eu.png" title="<?php echo _mb("Implements European Standards");?>" ></a>
-    </div>
-    <!-- Alle Navigationslinks, Formulare und anderer Inhalt werden hier zusammengefasst und können dann ein- und ausgeblendet werden -->
-    <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
-      <ul class="nav navbar-nav navbar-right">
-        <li><a href="#"><?php if ((integer)(Mapbender::session()->get("mb_user_id")) > 0) { echo _mb("Your logged in as ").Mapbender::session()->get("mb_user_name");} else { echo _mb("Your not logged in - please authenticate!");}?></a></li>
-      </ul>
-
-    </div><!-- /.navbar-collapse -->
-  </div><!-- /.container-fluid -->
-</nav>
+<header class="client-header">
+  <div class="client-title">
+    <?php echo _mb("INSPIRE ATOM Feed Client");?>
+    <img alt="INSPIRE symbol" src="../img/misc/inspire_eu_klein.png" title="INSPIRE">
+    <img alt="European Union symbol" src="../img/misc/eu.png" title="<?php echo _mb("Implements European Standards");?>">
+  </div>
+  <div class="client-user"><?php echo ((integer)(Mapbender::session()->get("mb_user_id")) > 0) ? htmlspecialchars(Mapbender::session()->get("mb_user_name")) : "Guest";?></div>
+</header>
 <!-- Modal Meldungen TODO: maybe usefull for input dialog - service feed url?-->
 <!--<div class="modal fade bs-example-modal-sm" tabindex="-1" role="dialog" aria-labelledby="title" id="parse_service_feed_modal">
   <div class="modal-dialog modal-sm">
@@ -198,52 +172,15 @@ select {max-width: 100%;}
 <div id="loading_image_service" style="display: none;"><p><img class="inspire_loading" src="../img/inspire_tr_36.png" style="margin-left: auto; margin-right: auto;"/><?php echo _mb("Loading Service Feed ...");?></p></div>
 <!-- <button class="btn btn-primary" type="button" id="stop_parsing"><?php echo _mb("reset");?></button> TODO: check if it is possible to use it if some error orccurs or if it possible to interrupt a ajax call / timeout handling? -->
 <div id="loading_image_dataset" style="display: none;"><p><img class="inspire_loading" src="../img/inspire_tr_36.png" style="margin-left: auto; margin-right: auto;"/><?php echo _mb("Loading Dataset Feed ...");?></p></div>
+<input type="hidden" name="download_feed_url" id="download_feed_url" value="<?php echo isset($url) ? htmlspecialchars($url) : "";?>" />
 <!-- Tabs-Navs -->
 <ul class="nav nav-tabs" role="tablist" id="mytabs">
-  <li role="presentation" class="active"><a href="#input_feed_url" role="tab" data-toggle="tab"><?php echo _mb("Url to feed");?></a></li>
-  <li role="presentation"><a href="#dataset_info" role="tab" data-toggle="tab" id="tab_header_datasets"><?php echo _mb("Datasets");?><span id="tab_header_number_datasets"></span></a></li>
-  <li role="presentation"><a href="#representations" role="tab" data-toggle="tab" id="tab_header_representations"><?php echo _mb("Representations");?><span id="tab_header_number_representations"></span></a></li>
+  <li role="presentation" class="active"><a href="#dataset_info" data-tab="dataset_info" role="tab" id="tab_header_datasets"><?php echo _mb("Datasets");?><span id="tab_header_number_datasets"></span></a></li>
+  <li role="presentation"><a href="#representations" data-tab="representations" role="tab" id="tab_header_representations"><?php echo _mb("Representations");?><span id="tab_header_number_representations"></span></a></li>
 </ul>
 <!-- Tab-Inhalte -->
 <div class="tab-content" style="height:100%">
-  <div role="tabpanel" class="tab-pane active" id="input_feed_url">
-    <form id="service_feed_form" style="margin:0 !important;">
-      <div class="input-group" style="margin:0 0 10px 0">
-        <span class="input-group-btn">
-          <button type="button" class="btn btn-default" onclick="$('#download_feed_url').val('');">
-            <img style="margin-top: -3px;" src="../img/misc/delete.png" onclick="$('#download_feed_url').val('');"/>
-          </button>
-        </span>
-        <input name="download_feed_url" id="download_feed_url" class="required form-control" type="text" <?php if (isset($url)) {echo " value=\"".htmlspecialchars($url)."\"";} else { echo " value=\"\"";}?>/>
-        <span class="input-group-btn">
-          <button class="btn btn-primary" type="button" id="download_feed_button">
-            <img style="margin-top: -3px;" src="../img/misc/refresh.png" />
-          </button>
-        </span>
-      </div>
-      <div class="dropdown" id="example_div">
-                <button type="button" class="btn btn-default dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><?php echo _mb("Example feeds");?> <span class="caret"></span></button>
-                <ul class="dropdown-menu" id="example_feeds">
-                        <li><a class="example_service_feed" value="http://www.geoportal.rlp.de/mapbender/php/mod_inspireDownloadFeed.php?id=2b009ae4-aa3e-ff21-870b-49846d9561b2&type=SERVICE&generateFrom=wmslayer&layerid=30694">Orthofotos Rheinland-Pfalz (WMS Datenquelle)</a></li>
-                        <li><a class="example_service_feed" value="http://www.geoportal.rlp.de/mapbender/php/mod_inspireDownloadFeed.php?id=14bd842d-c9d4-64e1-68c8-f3007d004ae3&type=SERVICE&generateFrom=wfs&wfsid=344">INSPIRE Protected Sites Rheinland-Pfalz (WFS Datenquelle)</a></li>
-                        <li><a class="example_service_feed" value="http://geoportal.saarland.de/mapbender/php/mod_inspireDownloadFeed.php?id=de59f284-8abc-4989-9ef3-6544121da16d&type=SERVICE&generateFrom=wfs&wfsid=245">Bodenkarte Saarland (WFS Datenquelle)</a></li>
-                        <li><a class="example_service_feed" value="http://www.geoportal.hessen.de/mapbender//php/mod_inspireDownloadFeed.php?id=5cf8456c-abf4-b593-0acc-0942341f0957&type=SERVICE&generateFrom=wfs&wfsid=264">Abflussgebiete HQ100 Hessen (WFS Datenquelle)</a></li>
-                        <li><a class="example_service_feed" value="http://geo.noe.gv.at/inspire-download/download_service_feed.xml">Diverse Niederösterreich</a></li>
-                        <li><a class="example_service_feed" value="https://www.geoportal.ie/geoportal/download/ProtectedSites_SPA/npws-inspire-protected-sites-special-protection-areas.atom.en.xml">Protected Sites Ireland</a></li>
-                        <li><a class="example_service_feed" value="https://stadtplan.freiburg.de/feeds/bplaene-freiburg.xml">Bebauungspläne Stadt Freiburg</a></li>
-                        <li><a class="example_service_feed" value="https://www.regionalstatistik.de/genesisws/inspire/pd/00/feeds/sf_32214-01-01-4.xml">Statistik Klärschlamm Destatis</a></li>
-                        <li><a class="example_service_feed" value="http://sg.geodatenzentrum.de/web_download/downloadservice.atom.xml">Basisdaten Geodatenzentrum BKG</a></li>
-                        <li><a class="example_service_feed" value="http://www.lfu.bayern.de/gdi/dls/biotopkartierung.xml">Diverse Landesamt für Umwelt Bayern</a></li>
-                        <li><a class="example_service_feed" value="http://maps.waterschapservices.nl/www/download/nl.xml">Diverse 1 Netherlands</a></li>
-                        <li><a class="example_service_feed" value="http://services.rce.geovoorziening.nl/www/download/nl.xml">Diverse 2 Netherlands</a></li>
-                        <li><a class="example_service_feed" value="http://mapy.geoportal.gov.pl/wss/service/ATOM/httpauth/atom/SR">Diverse Cadastral Poland</a></li>
-                        <li><a class="example_service_feed" value="http://sedsh127.sedsh.gov.uk/Atom_data/ScotGov/ProtectedSites/SG_ProtectedSites.atom.en.xml">Protected Sites Scotland</a></li>
-                </ul>
-        </div>
-        <!--<input type="button" title="Get Feed" id="download_feed_button" value="<?php echo _mb("Get feed content");?>"/>-->
-      </form>
-  </div>
-  <div role="tabpanel" class="tab-pane" id="dataset_info">
+  <div role="tabpanel" class="tab-pane active" id="dataset_info">
     <div style="z-index: 1200; margin:0 0 10px 0;" id="dataset_list">
         <div id="dataset_select"></div>
     </div>
