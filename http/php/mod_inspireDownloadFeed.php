@@ -1043,14 +1043,14 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 	                $linkListFound = true;
 	                $atomFeedLinkList = $dcatDistribution->{'dcat:accessService'}->{'dct:hasPart'};
 	                $atomFeedTitle = $dcatDistribution->{'dcterms:title'};
-	                $atomFeedDescription = $dcatDistribution->{'dcterms:Description'};
+	                $atomFeedDescription = $dcatDistribution->{'dcterms:description'};
 	                $atomFeedFormat = $dcatDistribution->{'dcterms:format'};
 	                $atomFeedCrs = "EPSG:" . $dcatDistribution->{'gdirp:epsgCode'};
 	                break;
 	            }
 	        }
 	        if ($linkListFound) {
-	            $furtherLink = urldecode($linkList);
+	            $furtherLink = urldecode($atomFeedLinkList);
 	            
 	        } else {
 	            header("Content-Type: text/html");
@@ -1902,7 +1902,7 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 				case "remotelist":				    
 				    $atomFeedLinkList = $dcatDistribution->{'dcat:accessService'}->{'dct:hasPart'};
 				    $atomFeedTitle = $dcatDistribution->{'dcterms:title'};
-				    $atomFeedDescription = $dcatDistribution->{'dcterms:Description'};
+				    $atomFeedDescription = $dcatDistribution->{'dcterms:description'};
 				    $atomFeedFormat = $dcatDistribution->{'dcterms:format'};
 				    $atomFeedCrs = "EPSG:" . $dcatDistribution->{'gdirp:epsgCode'};
 				    
@@ -1921,7 +1921,22 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 				    $listConnector = new Connector();
 				    //check if further list came from allowed server
 				    $e = new mb_exception("further link: " . $furtherLink);
-				    if (strpos($furtherLink, "https://geobasis-rlp.de") !== 0) {
+				    $allowedRemoteListPrefixes = array("https://geobasis-rlp.de");
+				    $whitelistFile = dirname(__FILE__) . "/../../conf/inspireDownloadFeedWhitelist.json";
+				    if (file_exists($whitelistFile)) {
+				        $whitelistData = json_decode(file_get_contents($whitelistFile), true);
+				        if (is_array($whitelistData) && isset($whitelistData['allowedUrlPrefixes']) && is_array($whitelistData['allowedUrlPrefixes'])) {
+				            $allowedRemoteListPrefixes = $whitelistData['allowedUrlPrefixes'];
+				        }
+				    }
+				    $isAllowedRemoteListUrl = false;
+				    foreach ($allowedRemoteListPrefixes as $allowedPrefix) {
+				        if ($allowedPrefix !== "" && strpos($furtherLink, $allowedPrefix) === 0) {
+				            $isAllowedRemoteListUrl = true;
+				            break;
+				        }
+				    }
+				    if (!$isAllowedRemoteListUrl) {
 				        header("Content-type: text/html");
 				        echo "The url for the link list is not allowed!";
 				        die();

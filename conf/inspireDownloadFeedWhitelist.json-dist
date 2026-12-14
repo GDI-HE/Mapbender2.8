@@ -1,0 +1,7 @@
+{
+    "allowedUrlPrefixes": [
+        "https://geobasis-rlp.de",
+        "https://www.geoportal.hessen.de",
+        "https://test.geoportal.hessen.de"
+    ]
+}
