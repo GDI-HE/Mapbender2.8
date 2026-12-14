@@ -58,6 +58,9 @@ function init_mod_showCoords_div(ind){
 function mod_showCoords_div_run(){
 	var $map = $(mod_showCoords_div_mapObj.getDomElement());
 	$('#toolsContainer').hide() && $('a.toggleToolsContainer').removeClass('activeToggle');
+	if (typeof Mapbender !== "undefined" && typeof Mapbender.bindPanEvents === "function") {
+		Mapbender.bindPanEvents();
+	}
 	$map.bind("mousemove", mod_showCoords_div_display);
 	$map.css("cursor", "crosshair");
 	$map.bind("click", mod_showCoords_div_click);

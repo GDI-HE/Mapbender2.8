@@ -9,3 +9,4 @@ http/tmp/
 /tools/tmp/*
 http/geoportal/preview/*.jpg
 http/geoportal/preview/*.png
+http/img/hoehenprofil/*.raw

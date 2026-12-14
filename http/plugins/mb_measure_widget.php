@@ -78,8 +78,8 @@ var MeasureApi = function (o) {
 			?></div></div>",
 		informationHtml =
 			"<div class='mb-measure-actions' style='display:none; gap:6px; margin-bottom:8px;'>" +
-				"<button type='button' class='mb-measure-add-btn' style='flex:1; padding:5px 8px; border:1px solid #c2d7ef; border-radius:4px; background:#f0f4f9; color:#1a5fb4; font-size:11px; font-weight:600; cursor:pointer;'>+ <?php echo htmlentities(_mb("Add measurement"), ENT_QUOTES, "UTF-8"); ?></button>" +
-				"<button type='button' class='mb-measure-clear-btn' style='padding:5px 8px; border:1px solid #f1aeb5; border-radius:4px; background:#fff; color:#d93025; font-size:11px; cursor:pointer;'><?php echo htmlentities(_mb("Delete all"), ENT_QUOTES, "UTF-8"); ?></button>" +
+				"<button type='button' class='mb-measure-add-btn' style='flex:1; padding:5px 8px; border:1px solid #c2d7ef; border-radius:4px; background:#f0f4f9; color:#1a5fb4; font-size:11px; font-weight:600; cursor:pointer;'>+ Weitere Messung</button>" +
+				"<button type='button' class='mb-measure-clear-btn' style='padding:5px 8px; border:1px solid #f1aeb5; border-radius:4px; background:#fff; color:#d93025; font-size:11px; cursor:pointer;'>Alle l&ouml;schen</button>" +
 			"</div>" +
 			"<div class='mb-measure-history' style='max-height:120px; overflow-y:auto; margin-bottom:8px;'></div>" +
 			"<div class='mb-measure-prompt' style='color:#555; font-size:12px; margin-bottom:8px; line-height:1.4; display:none;'><?php
@@ -165,7 +165,9 @@ var MeasureApi = function (o) {
 					function () { $(this).css("background", "#f0f4f9"); },
 					function () { $(this).css("background", "#fafafa"); }
 				);
-				var labelText = "#" + (idx + 1) + " " + m.title + ": " + m.badgeText;
+				// Append DGM height (m) for point measurements once loaded
+				var elevSuffix = (m.type === "point" && m.elevation !== null && typeof m.elevation !== "undefined" && isFinite(m.elevation)) ? (" | " + Math.round(m.elevation).toLocaleString("de-DE") + " m") : "";
+				var labelText = "#" + (idx + 1) + " " + m.title + ": " + m.badgeText + elevSuffix;
 				var $link = $("<a href='#' style='flex:1; min-width:0; color:#1a5fb4; text-decoration:none; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:6px;' />")
 					.text(labelText)
 					.attr("title", labelText + " - <?php echo htmlentities(_mb("Click to select and zoom"), ENT_QUOTES, "UTF-8"); ?>")
@@ -248,7 +250,7 @@ var MeasureApi = function (o) {
 		//
 		measureDialog = $(defaultHtml);
 		measureDialog.dialog({
-			width: 350,
+			width: 440,
 			autoOpen: false,
 			position: [o.$target.offset().left+20, o.$target.offset().top+80],
 			open: function() {

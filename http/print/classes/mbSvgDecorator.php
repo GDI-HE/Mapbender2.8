@@ -53,7 +53,18 @@ class mbSvgDecorator extends mbTemplatePdfDecorator
         // Sanitize client-supplied SVG against XXE, SSRF, local file inclusion, and unsafe elements/attributes
         $allowed = array('svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs');
         foreach (iterator_to_array($xpath->query('//*')) as $node) {
-            if (!in_array(strtolower($node->localName), $allowed, true)) {
+            $tag = strtolower($node->localName);
+            if ($tag === 'a') {
+                // Raphael wraps titled features in <a xlink:title="...">; unwrap to keep geometry while still removing <a>
+                if ($node->parentNode) {
+                    while ($node->firstChild) {
+                        $node->parentNode->insertBefore($node->firstChild, $node);
+                    }
+                    $node->parentNode->removeChild($node);
+                }
+                continue;
+            }
+            if (!in_array($tag, $allowed, true)) {
                 if ($node->parentNode) {
                     $node->parentNode->removeChild($node);
                 }

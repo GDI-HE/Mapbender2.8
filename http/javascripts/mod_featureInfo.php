@@ -340,11 +340,15 @@ function makeListLine(url, title, legendurls, onclick) {
     var $title = $("<td>")
         .attr("valign", "top")
         .appendTo($row);
+    var label = (title === null || title === undefined || String(title).trim() === "")
+    ? (url || "Feature")
+    : String(title);
+
     var $link = $("<a>")
         .css("text-decoration", "underline")
         .attr("href", url)
         .attr("target", "_blank")
-        .html(title)
+        .text(label)
         .appendTo($title);
     if (onclick) {
         $link.bind('click', onclick);
