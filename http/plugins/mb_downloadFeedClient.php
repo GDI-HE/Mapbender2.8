@@ -84,6 +84,7 @@ body {max-width: 921px; margin: 10px auto; padding: 0 10px; font-size: 13px; lin
 .tab-pane.active {display: block;}
 #dataset_select, #dataset_representation_select {width: 100%; padding: 6px 8px; border: 1px solid #ccc; border-radius: 4px; background: #fff;}
 #search_field {position: relative; margin-bottom: 8px;}
+#json-autocomplete-gazetteer {display: flex; align-items: center; gap: 6px; margin: 0;}
 #geographicName {padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px;}
 .gaz-suggestions {position: absolute; left: 0; top: 100%; z-index: 2000; background: #fff; border: 1px solid #ccc; border-radius: 4px; list-style: none; margin: 2px 0 0; padding: 0; max-height: 220px; overflow-y: auto; min-width: 300px; box-shadow: 0 2px 6px rgba(0,0,0,0.12);}
 .gaz-suggestions li {padding: 6px 10px; cursor: pointer;}

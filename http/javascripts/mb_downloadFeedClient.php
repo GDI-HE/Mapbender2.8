@@ -163,13 +163,7 @@ symbolForInput.title = '<?php echo "Geographic names";?>';
 formContainer.appendChild(symbolForInput);
 var inputAddress = document.createElement('input');
 inputAddress.id = 'geographicName';
-//default value
-inputAddress.value = 'Search for addresses';
-inputAddress.addEventListener('click', function() {
-  if (inputAddress.value === 'Search for addresses') {
-    inputAddress.value = '';
-  }
-});
+inputAddress.placeholder = '<?php echo _mb("Search for addresses");?>';
 inputAddress.style.width = options.inputWidth + 'px';
 formContainer.appendChild(inputAddress);
 
@@ -550,20 +544,34 @@ function fillSectionList(featureCollection, k) {
 		downloadLinkList.id = 'download_link_list';
 		document.getElementById('section_list').appendChild(downloadLinkList);
     for (var i = 0; i < numberOfLinks; i++) {
-			if (featureCollection.features[k].properties.link[i]['@attributes'].bbox == '' || featureCollection.features[k].properties.link[i]['@attributes'].bbox === undefined) {
+			var linkAttrs = featureCollection.features[k].properties.link[i]['@attributes'];
+			if ((!linkAttrs.wkt || linkAttrs.wkt == '') && (linkAttrs.bbox == '' || linkAttrs.bbox === undefined)) {
 				//show simple link foreach part
 				//$("#download_link").remove();
 				//show Downloadlink
-				if (featureCollection.features[k].properties.link[i]['@attributes'].length == '' || featureCollection.features[k].properties.link[i]['@attributes'].length === undefined) {
-					downloadLink = "<li><a target='_blank' value='download_link_"+i+"' href='"+featureCollection.features[k].properties.link[i]['@attributes'].href+"' title='"+featureCollection.features[k].properties.link[i]['@attributes'].title+"'>"+featureCollection.features[k].properties.link[i]['@attributes'].title+"</li>";
+				if (linkAttrs.length == '' || linkAttrs.length === undefined) {
+					downloadLink = "<li><a target='_blank' value='download_link_"+i+"' href='"+linkAttrs.href+"' title='"+linkAttrs.title+"'>"+linkAttrs.title+"</li>";
 				} else {
-					downloadLink = "<li><a target='_blank' value='download_link_"+i+"' href='"+featureCollection.features[k].properties.link[i]['@attributes'].href+"' title='"+featureCollection.features[k].properties.link[i]['@attributes'].title+"'>"+featureCollection.features[k].properties.link[i]['@attributes'].title+" - (~"+featureCollection.features[k].properties.link[i]['@attributes'].length / 1000000 +" MB)"+"</li>";
+					downloadLink = "<li><a target='_blank' value='download_link_"+i+"' href='"+linkAttrs.href+"' title='"+linkAttrs.title+"'>"+linkAttrs.title+" - (~"+linkAttrs.length / 1000000 +" MB)"+"</li>";
 				}
 				//append link
 				downloadLinkList.insertAdjacentHTML('beforeend', downloadLink);
-				//selectFOptions = selectFOptions+"<option value='"+i+"' url='"+featureCollection.features[k].properties.link[i]['@attributes'].href+"' title='"+featureCollection.features[k].properties.link[i]['@attributes'].title+"'  onclick='window.open(\""+featureCollection.features[k].properties.link[i]['@attributes'].href+"\");'>"+featureCollection.features[k].properties.link[i]['@attributes'].title+"</option>";
+				//selectFOptions = selectFOptions+"<option value='"+i+"' url='"+linkAttrs.href+"' title='"+linkAttrs.title+"'  onclick='window.open(\""+linkAttrs.href+"\");'>"+linkAttrs.title+"</option>";
 			} else {
-        ext = featureCollection.features[k].properties.link[i]['@attributes'].bbox;
+				attributes = {id: i, url:linkAttrs.href, title: linkAttrs.title};
+				if (linkAttrs.wkt && linkAttrs.wkt != '') {
+					var wktFeatures = formats['in'].wkt.read(linkAttrs.wkt);
+					if (wktFeatures) {
+						if (wktFeatures.constructor !== Array) {
+							wktFeatures = [wktFeatures];
+						}
+						for (var w = 0; w < wktFeatures.length; w++) {
+							wktFeatures[w].attributes = attributes;
+							bboxFiles.addFeatures(wktFeatures[w]);
+						}
+					}
+				} else {
+        ext = linkAttrs.bbox;
 				extArrayNew = new Array();
 				extArray = ext.trim().split(/[\s,]+/);
 				//sort array to lat lon
@@ -572,10 +580,10 @@ function fillSectionList(featureCollection, k) {
 				extArrayNew[2] = extArray[3];
 				extArrayNew[3] = extArray[2];
                 		bound = OpenLayers.Bounds.fromArray(extArrayNew);
-				attributes = {id: i, url:featureCollection.features[k].properties.link[i]['@attributes'].href, title: featureCollection.features[k].properties.link[i]['@attributes'].title};
                 		box = new OpenLayers.Feature.Vector(bound.toGeometry(),attributes);
                 		bboxFiles.addFeatures(box);
-				//selectFOptions = selectFOptions+"<option value='"+i+"' url='"+featureCollection.features[k].properties.link[i]['@attributes'].href+"' title='"+featureCollection.features[k].properties.link[i]['@attributes'].title+"' onclick='highlightFeatureIndexById("+i+",true);' onmouseover='highlightFeatureIndexById("+i+",false);'>"+featureCollection.features[k].properties.link[i]['@attributes'].title+"</option>";
+				}
+				//selectFOptions = selectFOptions+"<option value='"+i+"' url='"+linkAttrs.href+"' title='"+linkAttrs.title+"' onclick='highlightFeatureIndexById("+i+",true);' onmouseover='highlightFeatureIndexById("+i+",false);'>"+linkAttrs.title+"</option>";
 			}
 
                	}
