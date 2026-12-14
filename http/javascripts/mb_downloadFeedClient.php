@@ -5,6 +5,7 @@ require_once dirname(__FILE__) . "/../../core/globalSettings.php";
 ?>
 
 var mapframe_dataset_list, mapframe_file_list, datasetSelect, file_list, bboxDataset, bboxFiles, formats, sf;
+var pendingFileListBounds = null;
 var tiles = [];
 var DlSet = {};
 DlSet.urls = [];
@@ -66,6 +67,26 @@ function showTab(tabId) {
 	var panes = document.querySelectorAll('.tab-pane');
 	for (var j = 0; j < panes.length; j++) {
 		panes[j].classList.toggle('active', panes[j].id === tabId);
+	}
+	if (tabId === 'representations' && pendingFileListBounds) {
+		mapframe_file_list.updateSize();
+		var dsExtent = mapframe_dataset_list.getExtent();
+		var useSameView = false;
+		if (dsExtent && dsExtent.containsBounds(pendingFileListBounds)) {
+			var widthRatio = pendingFileListBounds.getWidth() / dsExtent.getWidth();
+			var heightRatio = pendingFileListBounds.getHeight() / dsExtent.getHeight();
+			if (widthRatio >= 0.8 && heightRatio >= 0.8) {
+				useSameView = true;
+			} else if (mapframe_file_list.getZoomForExtent(pendingFileListBounds) === mapframe_dataset_list.getZoom()) {
+				useSameView = true;
+			}
+		}
+		if (useSameView) {
+			mapframe_file_list.setCenter(mapframe_dataset_list.getCenter(), mapframe_dataset_list.getZoom());
+		} else {
+			mapframe_file_list.zoomToExtent(pendingFileListBounds);
+		}
+		pendingFileListBounds = null;
 	}
 }
 
@@ -293,8 +314,11 @@ sf.multi.activate();
     }
 
 	//initialize mapframes
-	mapframe_dataset_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
-	mapframe_file_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
+	var feedUrlInput = document.getElementById('download_feed_url');
+	if (!feedUrlInput || feedUrlInput.value === "") {
+		mapframe_dataset_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
+		mapframe_file_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
+	}
 	var tabLinks = document.querySelectorAll('#mytabs a[data-tab]');
 	for (var t = 0; t < tabLinks.length; t++) {
 		tabLinks[t].addEventListener('click', function(e) {
@@ -304,7 +328,6 @@ sf.multi.activate();
 	}
 	resetForm();
 	//start parsing when no empty string was found in input for url
-	var feedUrlInput = document.getElementById('download_feed_url');
 	if (feedUrlInput && feedUrlInput.value != "") {
 		resetForm();
 		method =  "getServiceFeedObjectFromUrl";
@@ -350,7 +373,8 @@ function callServer(data,method,id) {
 			showDatasetEntryList(result, id);
 		}
 	})
-	.catch(function() {
+	.catch(function(err) {
+		console.error(err);
 		document.getElementById("loading_image_service").style.display = "none";
 		document.getElementById("loading_image_dataset").style.display = "none";
 		alert("No parseable content found");
@@ -566,10 +590,15 @@ function fillSectionList(featureCollection, k) {
 			if (clientEl) clientEl.style.height = "900px";
 			bound = bboxFiles.getDataExtent();
 			//Add wms layer from mb_metadata table (bounding_geom column)
-			<?php echo "\n".$metadataPolygonLayer."\n"?>
+			<?php echo "\n".str_replace("$('#dataset_identifier_link').attr('uuid')", "(document.getElementById('dataset_identifier_link') ? document.getElementById('dataset_identifier_link').getAttribute('uuid') : '')", $metadataPolygonLayer)."\n"?>
 			mapframe_file_list.addLayers([wms222]);
 			//Add polygon layer from mb_metadata tables bounding_geom column
-			mapframe_file_list.zoomToExtent(bound);
+			if (document.getElementById('representations').classList.contains('active')) {
+				mapframe_file_list.zoomToExtent(bound);
+				pendingFileListBounds = null;
+			} else {
+				pendingFileListBounds = bound;
+			}
 			//set number of tiles
 			bboxFiles.features.length
       //console.log(bboxFiles.features);
@@ -599,7 +628,7 @@ function fillSectionList(featureCollection, k) {
           //console.log(encodeURIComponent(url))
           //console.log(url)
           //console.log(feature.attributes.title)
-          if(encodeURIComponent(url).includes(selected_format)){
+          if(encodeURIComponent(url).toLowerCase().includes(selected_format.toLowerCase()) || (selected_format.toUpperCase() === "ZIPFILE" && url.toLowerCase().includes(".zip"))){
             //DlSet.urls.push(btoa(encodeURIComponent(url)));
             //DlSet.names.push(btoa(feature.attributes.title));
             DlSet.urls.push(encodeURIComponent(url));
@@ -744,6 +773,8 @@ function drawMetadataPolygons(featureCollection) {
 	     bboxDataset.removeAllFeatures();
              bboxDataset.addFeatures(features);
              mapframe_dataset_list.zoomToExtent(bounds);
+	} else {
+             mapframe_dataset_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
 	}
 }
 
@@ -766,6 +797,8 @@ function drawMetadataPolygon(feature) {
 	     bboxDataset.removeAllFeatures();
              bboxDataset.addFeatures(features);
              mapframe_dataset_list.zoomToExtent(bounds);
+	} else {
+             mapframe_dataset_list.setCenter(new OpenLayers.LonLat(<?php echo $olCentreLon; ?>, <?php echo $olCentreLat; ?>), <?php echo $olScale; ?>);
 	}
 }
 
