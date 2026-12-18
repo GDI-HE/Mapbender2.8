@@ -108,6 +108,19 @@ if (isset($_REQUEST['OPENSEARCH']) & $_REQUEST['OPENSEARCH'] != "") {
 	$testMatch = NULL;
 }
 
+$useCache = true;
+if (isset($_REQUEST['CACHE']) && $_REQUEST['CACHE'] != "") {
+	$testMatch = $_REQUEST["CACHE"];
+	if ($testMatch != "true" && $testMatch != "false") {
+		echo 'Parameter <b>CACHE</b> is not valid (true or false).<br/>';
+		die();
+	}
+	if ($testMatch == 'false') {
+		$useCache = false;
+	}
+	$testMatch = NULL;
+}
+
 //validate request params
 if (isset($_REQUEST['ID']) & $_REQUEST['ID'] != "") {
 	//validate uuid
@@ -1096,7 +1109,7 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 	}
 	//$cache->isActive = false; //TODO delete productive
 	//$e = new mb_exception("mod_inspireDownloadFeed.php: cachedVariableTimestamp: ".date("Y-m-d H:i:s",$cache->cachedVariableCreationTime($atomFeedKey)));
-	if ($cache->isActive && $cache->cachedVariableExists($atomFeedKey) && (date("Y-m-d H:i:s",$cache->cachedVariableCreationTime($atomFeedKey)) > $maxDate)) {
+	if ($useCache && $cache->isActive && $cache->cachedVariableExists($atomFeedKey) && (date("Y-m-d H:i:s",$cache->cachedVariableCreationTime($atomFeedKey)) > $maxDate)) {
 		#$e = new mb_exception("class_map.php: read ".$atomFeedKey." from ".$cache->cacheType." cache!");
 		return $cache->cachedVariableFetch($atomFeedKey);
 	} else {
@@ -1920,6 +1933,11 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 				break;
 				case "remotelist":
 				    $furtherLink = urldecode($atomFeedLinkList);
+				    if (isset($atomFeedDescription) && trim($atomFeedDescription) !== '') {
+				        $feedEntrySummary = $feedDoc->createElement("summary");
+				        $feedEntrySummary->appendChild($feedDoc->createTextNode($atomFeedDescription));
+				        $feedEntry->appendChild($feedEntrySummary);
+				    }
 				    /*$furtherLinkType = $atomFeedFormat;
 				    $furtherLinkTitle = $atomFeedTitle." im CRS " . $atomFeedCrs . " (" . $atomFeedFormat . ")";
 
