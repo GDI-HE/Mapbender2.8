@@ -188,6 +188,18 @@ function DOMNodeListObjectAttributes($domNodeList) {
 
 function isWhitelistedDownloadFeedUrl($serviceFeedUrl) {
 	global $urlsWhitelist;
+	$whitelistFile = dirname(__FILE__) . "/../../conf/inspireDownloadFeedWhitelist.json";
+	if (file_exists($whitelistFile)) {
+		$whitelistData = json_decode(file_get_contents($whitelistFile), true);
+		if (is_array($whitelistData) && isset($whitelistData['allowedUrlPrefixes']) && is_array($whitelistData['allowedUrlPrefixes'])) {
+			foreach ($whitelistData['allowedUrlPrefixes'] as $allowedPrefix) {
+				$allowedPrefix = trim((string)$allowedPrefix);
+				if ($allowedPrefix !== '' && strpos($serviceFeedUrl, $allowedPrefix) === 0) {
+					return true;
+				}
+			}
+		}
+	}
 	if ($urlsWhitelist === false || !is_array($urlsWhitelist) || count($urlsWhitelist) === 0) {
 		return false;
 	}
@@ -219,16 +231,12 @@ switch ($_REQUEST['method']) {
 	case "getServiceFeedObjectFromUrl" :
 		$serviceFeedUrl = htmlspecialchars_decode($_REQUEST['url']);//htmlspecialchars_decode is done to prohibit xss vulnerability of the client, which allows url as a get parameter
 		$isWhitelistedUrl = isWhitelistedDownloadFeedUrl($serviceFeedUrl);
-        //secure client by use of blacklist
-        //TODO: give back clean json - so that the client can generate a usefull message!
-		if ($urlsBlacklist != false && !$isWhitelistedUrl) {
-		    foreach ($urlsBlacklist as $urlPart) {
-		        if (strpos($serviceFeedUrl, $urlPart) !== false) {
-		            $e = new mb_exception("http/plugins/mb_downloadFeedServer.php:".'Found blacklist entry in downloadfeed url!');
-		            return false;
-		        }
-		    }
-		}	
+		if (!$isWhitelistedUrl) {
+			$e = new mb_exception("http/plugins/mb_downloadFeedServer.php:".'Downloadfeed url is not in whitelist!');
+			header("Content-Type: application/json");
+			echo json_encode(null);
+			die();
+		}
 		$logUrl = date("F j, Y, g:i a",time())." - ".$serviceFeedUrl;
 		#$e = new mb_exception("inspire: ".$logUrl);
 		logit($logUrl);

@@ -522,6 +522,70 @@ if (isset($_REQUEST["outputFormat"]) & $_REQUEST["outputFormat"] != "") {
     $testMatch = NULL;
 }
 
+function replaceMapbenderWebserviceUrl($url, $mapbenderWebserviceUrl, $mapbenderBaseUrl) {
+    return str_replace(
+        array($mapbenderWebserviceUrl, urlencode($mapbenderWebserviceUrl)),
+        array($mapbenderBaseUrl, urlencode($mapbenderBaseUrl)),
+        $url
+    );
+}
+
+function getRemotelistFurtherLinksInfo($datasetUuid, $defaultTitle) {
+    $result = array(
+        "title" => "INSPIRE Atom-Feed (XML): " . $defaultTitle,
+        "description" => false
+    );
+    $sql = "SELECT further_links_json FROM mb_metadata WHERE uuid = $1 LIMIT 1";
+    $res = db_prep_query($sql, array($datasetUuid), array('s'));
+    if (!$res) {
+        return $result;
+    }
+    $row = db_fetch_array($res);
+    if (!$row || empty($row['further_links_json'])) {
+        return $result;
+    }
+    $distributions = json_decode($row['further_links_json']);
+    if (!$distributions || !isset($distributions->{'dcat:Distribution'}) || !is_array($distributions->{'dcat:Distribution'})) {
+        return $result;
+    }
+    $parts = array();
+    foreach ($distributions->{'dcat:Distribution'} as $dcatDistribution) {
+        if (isset($dcatDistribution->{'dcat:accessService'}->{'dct:hasPart'})) {
+            $partTitle = isset($dcatDistribution->{'dcterms:title'}) ? trim((string)$dcatDistribution->{'dcterms:title'}) : "";
+            $partDesc = "";
+            if (isset($dcatDistribution->{'dcterms:description'})) {
+                $partDesc = trim((string)$dcatDistribution->{'dcterms:description'});
+            } elseif (isset($dcatDistribution->{'dcterms:Description'})) {
+                $partDesc = trim((string)$dcatDistribution->{'dcterms:Description'});
+            }
+            $parts[] = array("title" => $partTitle, "description" => $partDesc);
+        }
+    }
+    if (count($parts) === 1) {
+        if ($parts[0]['title'] !== "") {
+            $result['title'] = $parts[0]['title'];
+        }
+        if ($parts[0]['description'] !== "") {
+            $result['description'] = $parts[0]['description'];
+        }
+    } elseif (count($parts) > 1) {
+        $descItems = array();
+        foreach ($parts as $part) {
+            if ($part['title'] !== "" && $part['description'] !== "") {
+                $descItems[] = $part['title'] . ": " . $part['description'];
+            } elseif ($part['title'] !== "") {
+                $descItems[] = $part['title'];
+            } elseif ($part['description'] !== "") {
+                $descItems[] = $part['description'];
+            }
+        }
+        if (count($descItems) > 0) {
+            $result['description'] = implode(" | ", $descItems);
+        }
+    }
+    return $result;
+}
+
 function createDistributionElement($rdfXmlDoc, $uri, $title, $description=false, $format, $accessUrl, $originalAccessUrl=false, $license_id, $license_source_note, $format_mapping, $is_hvd) {
     $license_map = array(
         "cc-by-nc-de/3.0" => "http://dcat-ap.de/def/licenses/cc-by-nc-de/3.0",
@@ -1116,7 +1180,7 @@ if ($outputFormat == 'rdfxml') {
                                             $featuretypeAccessResource_1 = array("name" => "OGC API Features (REST)",
                                             "description" =>   "Objektart: " . $value1->resourceName. " - ISO19168-1:20202 API",
                                             "format" => "HTML",
-                                            "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                            "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                             "id" => $gpDataset->uuid . "_ogc_api_interface_" . str_replace(":", "__colon__", $value1->resourceName) . "_" . $value1->serviceId,
                                             "license_id" => $inspireAtomFeedsLicenseId,
                                             "license_source_note" => $value1->licenseSourceNote
@@ -1127,7 +1191,7 @@ if ($outputFormat == 'rdfxml') {
                                                 $featuretypeAccessResource_2 = array("name" => "WFS Schnittstelle",
                                                 "description" =>   "Objektart: " . $value1->resourceName. " - WFS",
                                                 "format" => "WFS",
-                                                "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                                "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                                 "original_url" => str_replace("http://127.0.0.1", $baseUrlPortal, str_replace("http://localhost", $baseUrlPortal, $value1->originalGetCapabilitiesUrl)),
                                                 "id" => $gpDataset->uuid . "_wfs_interface_" . str_replace(":", "__colon__", $value1->resourceName) . "_" . $value1->serviceId,
                                                 "license_id" => $inspireAtomFeedsLicenseId,
@@ -1139,7 +1203,7 @@ if ($outputFormat == 'rdfxml') {
                                                 $atomFeedAccessResource_0 = array("name" => $value1->serviceTitle,
                                                 "description" => "Oeffnen im HTML Viewer",
                                                 "format" => "HTML",
-                                                "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                                "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                                 "id" => $gpDataset->uuid . "_atom_feed_metadata_" . md5($value1->accessClient),
                                                 "license_id" => $inspireAtomFeedsLicenseId,
                                                 "license_source_note" => $value1->licenseSourceNote
@@ -1151,7 +1215,7 @@ if ($outputFormat == 'rdfxml') {
                                             $atomFeedAccessResource_1 = array("name" => "Vektordownload nach EU-Standard",
                                             "description" => $value1->serviceTitle,
                                             "format" => "HTML",
-                                            "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                            "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                             "id" => $gpDataset->uuid . "_atom_feed_wfs_" . $value1->serviceId,
                                             "license_id" => $inspireAtomFeedsLicenseId,
                                             "license_source_note" => $value1->licenseSourceNote
@@ -1163,7 +1227,7 @@ if ($outputFormat == 'rdfxml') {
                                             $atomFeedAccessResource_2 = array("name" => "Rasterdownload nach EU-Standard",
                                             "description" => $value1->serviceTitle,
                                             "format" => "HTML",
-                                            "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                            "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                             "id" => $gpDataset->uuid . "_atom_feed_wms_" . $value1->resourceId,
                                             "license_id" => $inspireAtomFeedsLicenseId,
                                             "license_source_note" => $value1->licenseSourceNote
@@ -1175,12 +1239,23 @@ if ($outputFormat == 'rdfxml') {
                                             $atomFeedAccessResource_3 = array("name" => $value1->serviceTitle,
                                             "description" => "Oeffnen im HTML Viewer",
                                             "format" => "HTML",
-                                            "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                            "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                             "id" => $gpDataset->uuid . "_atom_feed_remotelist_" . md5($value1->accessClient),
                                             "license_id" => $inspireAtomFeedsLicenseId,
                                             "license_source_note" => $value1->licenseSourceNote
                                             );
                                             $resourceArray[] = $atomFeedAccessResource_3;
+                                            $remotelistInfo = getRemotelistFurtherLinksInfo($gpDataset->uuid, $gpDataset->title);
+                                            $atomFeedXmlUrl = $mapbenderBaseUrl . "php/mod_inspireDownloadFeed.php?id=" . $gpDataset->uuid . "&type=DATASET&generateFrom=remotelist";
+                                            $atomFeedXmlResource = array("name" => $remotelistInfo['title'],
+                                            "description" => $remotelistInfo['description'],
+                                            "format" => "XML",
+                                            "url" => $atomFeedXmlUrl,
+                                            "id" => $gpDataset->uuid . "_atom_feed_remotelist_xml_" . md5($atomFeedXmlUrl),
+                                            "license_id" => $inspireAtomFeedsLicenseId,
+                                            "license_source_note" => $value1->licenseSourceNote
+                                            );
+                                            $resourceArray[] = $atomFeedXmlResource;
                                             break;
                                         case "distribution":
                                             $distTitle = !empty($value1->serviceTitle) ? $value1->serviceTitle : "Sonstiger Zugriff";
@@ -1189,7 +1264,7 @@ if ($outputFormat == 'rdfxml') {
                                             $otherAccessResource_4 = array("name" => $distTitle,
                                             "description" => $distDesc,
                                             "format" => $distFormat,
-                                            "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                            "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                             "id" => $gpDataset->uuid . "_other_distribution_" . md5($value1->accessClient),
                                             "license_id" => $inspireAtomFeedsLicenseId,
                                             "license_source_note" => $value1->licenseSourceNote
@@ -1537,7 +1612,7 @@ if ($forceCache && $cache->isActive && $cache->cachedVariableExists("mapbender:"
                                     $featuretypeAccessResource_1 = array("name" => "OGC API Features (REST)",
                                         "description" =>   "Objektart: " . $value1->resourceName. " - ISO19168-1:20202 API",
                                         "format" => "REST",
-                                        "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                        "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                         "id" => $package[$j]->id . "_ogc_api_interface_" . $value1->resourceName . "_" . $value1->serviceId
                                     );
                                     //check if id already exists - TODO: don't work as expected !
@@ -1554,7 +1629,7 @@ if ($forceCache && $cache->isActive && $cache->cachedVariableExists("mapbender:"
                                     $atomFeedAccessResource_1 = array("name" => "Vektordownload nach EU-Standard",
                                         "description" => $value1->serviceTitle,
                                         "format" => "ATOM",
-                                        "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                        "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                         //"original_url" => str_replace("http://localhost", $baseUrlPortal, $value1->originalCapabilitiesUrl),
                                         "id" => $package[$j]->id . "_atom_feed_wfs_" . $value1->serviceId
                                     );
@@ -1572,7 +1647,7 @@ if ($forceCache && $cache->isActive && $cache->cachedVariableExists("mapbender:"
                                     $atomFeedAccessResource_1 = array("name" => "Rasterdownload nach EU-Standard",
                                     "description" => $value1->serviceTitle,
                                     "format" => "ATOM",
-                                    "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                    "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                     "id" => $package[$j]->id . "_atom_feed_wms_" . $value1->resourceId
                                     );
                                     //check if id already exists
@@ -1593,7 +1668,7 @@ if ($forceCache && $cache->isActive && $cache->cachedVariableExists("mapbender:"
                                         "name" => $distTitle,
                                         "description" => $distDesc,
                                         "format" => $distFormat,
-                                        "url" => str_replace($mapbenderWebserviceUrl, $mapbenderBaseUrl, $value1->accessClient),
+                                        "url" => replaceMapbenderWebserviceUrl($value1->accessClient, $mapbenderWebserviceUrl, $mapbenderBaseUrl),
                                         "id" => $package[$j]->id . "_other_distribution_" . md5($value1->accessClient)
                                     );
                                     //check if id already exists

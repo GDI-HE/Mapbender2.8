@@ -108,6 +108,19 @@ if (isset($_REQUEST['OPENSEARCH']) & $_REQUEST['OPENSEARCH'] != "") {
 	$testMatch = NULL;
 }
 
+$useCache = true;
+if (isset($_REQUEST['CACHE']) && $_REQUEST['CACHE'] != "") {
+	$testMatch = $_REQUEST["CACHE"];
+	if ($testMatch != "true" && $testMatch != "false") {
+		echo 'Parameter <b>CACHE</b> is not valid (true or false).<br/>';
+		die();
+	}
+	if ($testMatch == 'false') {
+		$useCache = false;
+	}
+	$testMatch = NULL;
+}
+
 //validate request params
 if (isset($_REQUEST['ID']) & $_REQUEST['ID'] != "") {
 	//validate uuid
@@ -1020,7 +1033,7 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 	     */
 	    if (json_decode($mapbenderMetadata[$m]->datalinks)) {
 	        $distributions = json_decode($mapbenderMetadata[$m]->datalinks);
-	        $linkListFound = false;
+	        $remoteListConfigs = array();
 	        foreach ($distributions->{'dcat:Distribution'} as $dcatDistribution) {
 	            if ($dcatDistribution->{'dcat:accessService'}->{'dct:hasPart'}) {
 	                $mandatoryFieldsAvailable = true;
@@ -1040,17 +1053,23 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 	                    echo "ATOM-Feed based on remote link list could not be generated, cause some mandatory field (" . implode(",", $mandatoryFields) . ") are missing!";
 	                    die();
 	                }
-	                $linkListFound = true;
-	                $atomFeedLinkList = $dcatDistribution->{'dcat:accessService'}->{'dct:hasPart'};
-	                $atomFeedTitle = $dcatDistribution->{'dcterms:title'};
-	                $atomFeedDescription = $dcatDistribution->{'dcterms:Description'};
-	                $atomFeedFormat = $dcatDistribution->{'dcterms:format'};
-	                $atomFeedCrs = "EPSG:" . $dcatDistribution->{'gdirp:epsgCode'};
-	                break;
+	                $remoteListConfigs[] = array(
+	                    'linkList' => $dcatDistribution->{'dcat:accessService'}->{'dct:hasPart'},
+	                    'title' => $dcatDistribution->{'dcterms:title'},
+	                    'description' => $dcatDistribution->{'dcterms:description'},
+	                    'format' => $dcatDistribution->{'dcterms:format'},
+	                    'crs' => "EPSG:" . $dcatDistribution->{'gdirp:epsgCode'}
+	                );
 	            }
 	        }
-	        if ($linkListFound) {
-	            $furtherLink = urldecode($linkList);
+	        if (count($remoteListConfigs) > 0) {
+	            $linkListFound = true;
+	            $atomFeedLinkList = $remoteListConfigs[0]['linkList'];
+	            $atomFeedTitle = $remoteListConfigs[0]['title'];
+	            $atomFeedDescription = $remoteListConfigs[0]['description'];
+	            $atomFeedFormat = $remoteListConfigs[0]['format'];
+	            $atomFeedCrs = $remoteListConfigs[0]['crs'];
+	            $furtherLink = urldecode($atomFeedLinkList);
 	            
 	        } else {
 	            header("Content-Type: text/html");
@@ -1090,7 +1109,7 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 	}
 	//$cache->isActive = false; //TODO delete productive
 	//$e = new mb_exception("mod_inspireDownloadFeed.php: cachedVariableTimestamp: ".date("Y-m-d H:i:s",$cache->cachedVariableCreationTime($atomFeedKey)));
-	if ($cache->isActive && $cache->cachedVariableExists($atomFeedKey) && (date("Y-m-d H:i:s",$cache->cachedVariableCreationTime($atomFeedKey)) > $maxDate)) {
+	if ($useCache && $cache->isActive && $cache->cachedVariableExists($atomFeedKey) && (date("Y-m-d H:i:s",$cache->cachedVariableCreationTime($atomFeedKey)) > $maxDate)) {
 		#$e = new mb_exception("class_map.php: read ".$atomFeedKey." from ".$cache->cacheType." cache!");
 		return $cache->cachedVariableFetch($atomFeedKey);
 	} else {
@@ -1736,6 +1755,12 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 			$numberOfEntries = count($mapbenderMetadata);
 		}
 	}
+	if ($type == 'DATASET' && $generateFrom == 'remotelist' && isset($remoteListConfigs) && count($remoteListConfigs) > 0) {
+		$numberOfEntries = count($remoteListConfigs);
+		for ($rIdx = 1; $rIdx < $numberOfEntries; $rIdx++) {
+			$mapbenderMetadata[$rIdx] = $mapbenderMetadata[0];
+		}
+	}
 	$e = new mb_notice("Count of bboxes: ".$numberOfEntries);
 	for ($i = 0; $i < $numberOfEntries; $i++) {
 		//<entry> 5.1.12 / 5.2.3
@@ -1793,6 +1818,13 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 					$resourceFormat = $mapbenderMetadata[$i]->format;
 				break;
 				case "remotelist":
+				    if (isset($remoteListConfigs[$i])) {
+				        $atomFeedLinkList = $remoteListConfigs[$i]['linkList'];
+				        $atomFeedTitle = $remoteListConfigs[$i]['title'];
+				        $atomFeedDescription = $remoteListConfigs[$i]['description'];
+				        $atomFeedFormat = $remoteListConfigs[$i]['format'];
+				        $atomFeedCrs = $remoteListConfigs[$i]['crs'];
+				    }
 				    $ressourceDataFeedEntryTitle = $ressourceTitle." - generiert über über externe Datenlinks";
 				    //TODO extract format mimetype from json 
 				    
@@ -1800,7 +1832,7 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 				break;
 			}
 			if ($mapbenderMetadata[$i]->origin == "remotelist") {
-			    $feedEntryTitle->appendChild($feedDoc->createTextNode($ressourceDataFeedEntryTitle . " im CRS " . $atomFeedCrs . " und Format " . $atomFeedFormat)); //TODO: maybe add some category?
+			    $feedEntryTitle->appendChild($feedDoc->createTextNode($atomFeedTitle . " - " . $ressourceDataFeedEntryTitle . " im CRS " . $atomFeedCrs . " und Format " . $atomFeedFormat)); //TODO: maybe add some category?
 			    
 			} else {
 			    $feedEntryTitle->appendChild($feedDoc->createTextNode($ressourceDataFeedEntryTitle. " im CRS " . $mapbenderMetadata[$i]->metadata_ref_system . " und Format " . $resourceFormat)); //TODO: maybe add some category?	
@@ -1899,14 +1931,13 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 					//$feedEntryLink->setAttribute("bbox", $newBox);
 					$feedEntry->appendChild($feedEntryLink);	
 				break;
-				case "remotelist":				    
-				    $atomFeedLinkList = $dcatDistribution->{'dcat:accessService'}->{'dct:hasPart'};
-				    $atomFeedTitle = $dcatDistribution->{'dcterms:title'};
-				    $atomFeedDescription = $dcatDistribution->{'dcterms:Description'};
-				    $atomFeedFormat = $dcatDistribution->{'dcterms:format'};
-				    $atomFeedCrs = "EPSG:" . $dcatDistribution->{'gdirp:epsgCode'};
-				    
+				case "remotelist":
 				    $furtherLink = urldecode($atomFeedLinkList);
+				    if (isset($atomFeedDescription) && trim($atomFeedDescription) !== '') {
+				        $feedEntrySummary = $feedDoc->createElement("summary");
+				        $feedEntrySummary->appendChild($feedDoc->createTextNode($atomFeedDescription));
+				        $feedEntry->appendChild($feedEntrySummary);
+				    }
 				    /*$furtherLinkType = $atomFeedFormat;
 				    $furtherLinkTitle = $atomFeedTitle." im CRS " . $atomFeedCrs . " (" . $atomFeedFormat . ")";
 
@@ -1921,20 +1952,46 @@ function generateFeed($feedDoc, $recordId, $generateFrom) {
 				    $listConnector = new Connector();
 				    //check if further list came from allowed server
 				    $e = new mb_exception("further link: " . $furtherLink);
-				    if (strpos($furtherLink, "https://geobasis-rlp.de") !== 0) {
+				    $allowedRemoteListPrefixes = array("https://geobasis-rlp.de");
+				    $whitelistFile = dirname(__FILE__) . "/../../conf/inspireDownloadFeedWhitelist.json";
+				    if (file_exists($whitelistFile)) {
+				        $whitelistData = json_decode(file_get_contents($whitelistFile), true);
+				        if (is_array($whitelistData) && isset($whitelistData['allowedUrlPrefixes']) && is_array($whitelistData['allowedUrlPrefixes'])) {
+				            $allowedRemoteListPrefixes = $whitelistData['allowedUrlPrefixes'];
+				        }
+				    }
+				    $isAllowedRemoteListUrl = false;
+				    foreach ($allowedRemoteListPrefixes as $allowedPrefix) {
+				        if ($allowedPrefix !== "" && strpos($furtherLink, $allowedPrefix) === 0) {
+				            $isAllowedRemoteListUrl = true;
+				            break;
+				        }
+				    }
+				    if (!$isAllowedRemoteListUrl) {
 				        header("Content-type: text/html");
 				        echo "The url for the link list is not allowed!";
 				        die();
 				    } 
 				    $listConnector->set('timeout', 5);
 				    $result = $listConnector->load($furtherLink);
-				    $insertXml = "<?xml version='1.0'?><list>" . $result . "</list>";
-				    $xmlNodes = simplexml_load_string($insertXml);
-				    //insert single nodes as new childs
-				    foreach ($xmlNodes as $node) {
-				        $dom_sxe = dom_import_simplexml($node);
-				        $dom_sxe = $feedDoc->importNode($dom_sxe, true);
-				        $feedEntry->appendChild($dom_sxe);
+				    if ($result !== false && trim($result) !== "") {
+				        $insertXml = "<?xml version='1.0'?><list>" . $result . "</list>";
+				        $prevUseErrors = libxml_use_internal_errors(true);
+				        $xmlNodes = simplexml_load_string($insertXml);
+				        if ($xmlNodes !== false) {
+				            //insert single nodes as new childs
+				            foreach ($xmlNodes as $node) {
+				                $dom_sxe = dom_import_simplexml($node);
+				                $dom_sxe = $feedDoc->importNode($dom_sxe, true);
+				                $feedEntry->appendChild($dom_sxe);
+				            }
+				        } else {
+				            $e = new mb_exception("mod_inspireDownloadFeed.php: Could not parse XML from remote link list: " . $furtherLink);
+				        }
+				        libxml_clear_errors();
+				        libxml_use_internal_errors($prevUseErrors);
+				    } else {
+				        $e = new mb_exception("mod_inspireDownloadFeed.php: Empty or unreachable remote link list: " . $furtherLink);
 				    }
 				    break;
 				case "wmslayer":
