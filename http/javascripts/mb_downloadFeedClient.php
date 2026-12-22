@@ -10,6 +10,73 @@ var tiles = [];
 var DlSet = {};
 DlSet.urls = [];
 DlSet.names = [];
+DlSet.sizes = [];
+DlSet.urlSet = new Set();
+var selectionUiTimer = null;
+var lastSelectedFeature = null;
+var lastSelectedUrl = "";
+
+function resetDlSet() {
+	DlSet.urls = [];
+	DlSet.names = [];
+	DlSet.sizes = [];
+	DlSet.urlSet.clear();
+	lastSelectedFeature = null;
+	lastSelectedUrl = "";
+}
+
+function getSelectedFormatInfo() {
+	var repSelect = document.getElementById("dataset_representation_select");
+	var txt = (repSelect && repSelect.selectedIndex >= 0) ? repSelect.options[repSelect.selectedIndex].text : "";
+	var fmt = encodeURIComponent(txt.split(" ").splice(-1));
+	return { lower: fmt.toLowerCase(), upper: fmt.toUpperCase() };
+}
+
+function scheduleSelectionUiUpdate() {
+	if (selectionUiTimer) return;
+	selectionUiTimer = setTimeout(function() {
+		selectionUiTimer = null;
+		updateSelectionUi();
+	}, 0);
+}
+
+function updateSelectionUi() {
+	var oldDlLink = document.getElementById("download_link");
+	if (oldDlLink) oldDlLink.remove();
+	var oldStatusBox = document.getElementById("download_link_list_box");
+	if (oldStatusBox) oldStatusBox.textContent = "";
+
+	var count = DlSet.urls.length;
+	if (count === 0) return;
+
+	var sectionList = document.getElementById('section_list');
+	if (!sectionList) return;
+
+	var downloadLink;
+	if (count > 1) {
+		downloadLink = document.createElement('button');
+		downloadLink.type = 'button';
+		downloadLink.id = 'download_link';
+		downloadLink.textContent = "<?php echo _mb("Downloadliste erzeugen");?> (" + count + ")";
+		downloadLink.onclick = function() { renderRemoteListLinks(); };
+		sectionList.appendChild(downloadLink);
+	} else if (lastSelectedFeature) {
+		var singleUrl = lastSelectedUrl || DlSet.urls[0];
+		if (singleUrl.includes("+")) {
+			singleUrl = singleUrl.replace("+", "%2B");
+		}
+		downloadLink = document.createElement('a');
+		downloadLink.href = singleUrl;
+		downloadLink.target = '_blank';
+		downloadLink.id = 'download_link';
+		if (lastSelectedFeature.attributes.length == '' || lastSelectedFeature.attributes.length === undefined) {
+			downloadLink.textContent = lastSelectedFeature.attributes.title;
+		} else {
+			downloadLink.textContent = lastSelectedFeature.attributes.title + " - (~" + lastSelectedFeature.attributes.length / 1000000 + " MB)";
+		}
+		sectionList.appendChild(downloadLink);
+	}
+}
 
 function updateFormats() {
             var in_options = {
@@ -96,10 +163,17 @@ function init(){
 	var datasetInfoEl = document.getElementById('dataset_info');
 	var representationsEl = document.getElementById('representations');
 	datasetInfoEl.classList.add('active');
-	mapframe_dataset_list = new OpenLayers.Map('mapframe_dataset_list');
+	mapframe_dataset_list = new OpenLayers.Map('mapframe_dataset_list', {tileManager: null, autoUpdateSize: false});
 	datasetInfoEl.classList.remove('active');
 	representationsEl.classList.add('active');
-	mapframe_file_list = new OpenLayers.Map('mapframe_file_list');
+	mapframe_file_list = new OpenLayers.Map('mapframe_file_list', {tileManager: null, autoUpdateSize: false});
+	var fileListNavControls = mapframe_file_list.getControlsByClass('OpenLayers.Control.Navigation');
+	if (fileListNavControls.length > 0) {
+		fileListNavControls[0].zoomBoxEnabled = false;
+		if (fileListNavControls[0].zoomBox) {
+			fileListNavControls[0].zoomBox.deactivate();
+		}
+	}
 	representationsEl.classList.remove('active');
 	showTab('dataset_info');
 	<?php echo "\n".$backgroundLayer_1."\n"?>
@@ -116,15 +190,26 @@ function init(){
 
 
 
-	bboxFiles = new OpenLayers.Layer.Vector("File bounding boxes");
+	bboxFiles = new OpenLayers.Layer.Vector("File bounding boxes", {
+		styleMap: new OpenLayers.StyleMap({
+			'default': OpenLayers.Util.extend(
+				OpenLayers.Util.extend({}, OpenLayers.Feature.Vector.style['default']),
+				{
+					strokeWidth: 2,
+					strokeColor: "#b36b00",
+					fillOpacity: 0.3
+				}
+			)
+		})
+	});
 	mapframe_dataset_list.addLayers([<?php echo $addBackgroundLayerUpper; ?>]);
 	mapframe_dataset_list.addLayers([bboxDataset]);
 	mapframe_dataset_list.addControl(new OpenLayers.Control.MousePosition());
-	mapframe_dataset_list.addControl(new OpenLayers.Control.PanPanel());
+	mapframe_dataset_list.addControl(new OpenLayers.Control.PanPanel({slideFactor: 200}));
 	mapframe_file_list.addLayers([<?php echo $addBackgroundLayerLower; ?>]);
 	mapframe_file_list.addLayers([bboxFiles]);
 	mapframe_file_list.addControl(new OpenLayers.Control.MousePosition());
-	mapframe_file_list.addControl(new OpenLayers.Control.PanPanel());
+	mapframe_file_list.addControl(new OpenLayers.Control.PanPanel({slideFactor: 200}));
 
 	updateFormats();
 
@@ -156,11 +241,6 @@ formContainer.addEventListener('submit', function(e) {
 if (options.isDraggable){
   //formContainer.draggable();//problem with print module
 }
-var symbolForInput = document.createElement('img');
-symbolForInput.id = 'symboldForInputId';
-symbolForInput.src = options.gazetteerFrontImageOn;
-symbolForInput.title = '<?php echo "Geographic names";?>';
-formContainer.appendChild(symbolForInput);
 var inputAddress = document.createElement('input');
 inputAddress.id = 'geographicName';
 inputAddress.placeholder = '<?php echo _mb("Search for addresses");?>';
@@ -245,21 +325,23 @@ document.addEventListener('click', function(e) {
   		var django = false;
 	}
 
-    if (document.getElementById("user_id").getAttribute("value") == 2 || django != "true"){
+      function setActiveVpanelTool(toolClass) {
+        var sq = mapframe_file_list.div.querySelector('.vpanel .squareItemInactive, .vpanel .squareItemActive');
+        var nv = mapframe_file_list.div.querySelector('.vpanel .navigateItemInactive, .vpanel .navigateItemActive');
+        if (sq) sq.classList.toggle('active', toolClass === 'square');
+        if (nv) nv.classList.toggle('active', toolClass === 'navigate');
+      }
 
-      sf = new OpenLayers.Control.SelectFeature(bboxFiles);
-      mapframe_file_list.addControl(sf);
-      sf.activate();
-      sf.handlers.feature.stopDown = false;
-    }else{
       var b1 = new OpenLayers.Control.Button({
-        trigger: function() { sf.multi.deactivate();sf.square.activate();},
-        displayClass: "square"
+        trigger: function() { sf.multi.deactivate();sf.square.activate();mapframe_file_list.div.style.cursor = "crosshair";setActiveVpanelTool('square');},
+        displayClass: "square",
+        title: "Rechteck - Kachelauswahl"
       });
 
       var b2 = new OpenLayers.Control.Button({
-        trigger: function() { sf.multi.activate();sf.square.deactivate();},
-        displayClass: "navigate"
+        trigger: function() { sf.multi.activate();sf.square.deactivate();mapframe_file_list.div.style.cursor = "grab";setActiveVpanelTool('navigate');},
+        displayClass: "navigate",
+        title: "Verschieben - Kachelauswahl"
       });
 
       var vpanel = new OpenLayers.Control.TextButtonPanel({
@@ -281,13 +363,7 @@ document.addEventListener('click', function(e) {
             toggleKey: "ctrlKey", // ctrl key removes from selection
             multipleKey: "shiftKey", // shift key adds to selection
             onBeforeSelect: function(e) {
-              //this should pretend the selection of mor than x features when using the async download option ;-), put $maxTiles = x; in atomfeedclient.conf
-		    if (e.layer.selectedFeatures.length >= <?php if (isset($maxTiles)){ echo $maxTiles;}else{echo 20;} ?>) {
-              	    //alert("Only <?php echo $maxTiles?> allowed per download");
-              return false;
-              }
-              //console.log(e);
-
+              // Unlimited client-side link list selection
             },
             box: true
         }
@@ -306,8 +382,81 @@ mapframe_file_list.addControl(sf.multi);
 mapframe_file_list.addControl(sf.square);
 sf.multi.activate();
 sf.multi.handlers.feature.stopDown = false;
+setActiveVpanelTool('navigate');
+mapframe_file_list.div.style.cursor = "grab";
+var middlePanning = false;
+var middlePanLastX = 0;
+var middlePanLastY = 0;
+mapframe_file_list.div.addEventListener("mousedown", function(e) {
+  if (e.button === 1 && sf.square && sf.square.active) {
+    e.preventDefault();
+    e.stopPropagation();
+    middlePanning = true;
+    middlePanLastX = e.clientX;
+    middlePanLastY = e.clientY;
+    mapframe_file_list.div.style.cursor = "grabbing";
+  } else if (sf.multi && sf.multi.active) {
+    mapframe_file_list.div.style.cursor = "grabbing";
+  }
+}, true);
+document.addEventListener("mousemove", function(e) {
+  if (!middlePanning) return;
+  e.preventDefault();
+  e.stopPropagation();
+  var dx = middlePanLastX - e.clientX;
+  var dy = middlePanLastY - e.clientY;
+  middlePanLastX = e.clientX;
+  middlePanLastY = e.clientY;
+  if (dx !== 0 || dy !== 0) {
+    mapframe_file_list.moveByPx(dx, dy);
+  }
+}, true);
+document.addEventListener("mouseup", function(e) {
+  if (middlePanning && e.button === 1) {
+    e.preventDefault();
+    e.stopPropagation();
+    middlePanning = false;
+    mapframe_file_list.pan(0, 0, {animate: false, dragging: false});
+    mapframe_file_list.div.style.cursor = (sf.square && sf.square.active) ? "crosshair" : "grab";
+  } else if (sf.multi && sf.multi.active) {
+    mapframe_file_list.div.style.cursor = "grab";
+  }
+}, true);
 
+var mapHelpBtn = document.getElementById('map_help_btn');
+var mapHelpPopover = document.getElementById('map_help_popover');
+if (mapHelpBtn && mapHelpPopover) {
+  mapHelpBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    var isOpen = mapHelpPopover.classList.toggle('open');
+    mapHelpBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  });
+  document.addEventListener('click', function(e) {
+    if (mapHelpPopover.classList.contains('open') && !mapHelpPopover.contains(e.target) && e.target !== mapHelpBtn) {
+      mapHelpPopover.classList.remove('open');
+      mapHelpBtn.setAttribute('aria-expanded', 'false');
     }
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && mapHelpPopover.classList.contains('open')) {
+      mapHelpPopover.classList.remove('open');
+      mapHelpBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
+var resizeMapTimer = null;
+window.addEventListener('resize', function() {
+  if (resizeMapTimer) clearTimeout(resizeMapTimer);
+  resizeMapTimer = setTimeout(function() {
+    if (mapframe_dataset_list && mapframe_dataset_list.div && mapframe_dataset_list.div.offsetParent !== null && mapframe_dataset_list.baseLayer && mapframe_dataset_list.getCenter()) {
+      mapframe_dataset_list.updateSize();
+    }
+    if (mapframe_file_list && mapframe_file_list.div && mapframe_file_list.div.offsetParent !== null && mapframe_file_list.baseLayer && mapframe_file_list.getCenter()) {
+      mapframe_file_list.updateSize();
+    }
+  }, 300);
+});
 
 	//initialize mapframes
 	var feedUrlInput = document.getElementById('download_feed_url');
@@ -511,8 +660,11 @@ function showDatasetEntryList(featureCollection, id) {
 	fillSectionList(featureCollection, id);
 
 	datasetEntrySelect.addEventListener('change', function() {
-    DlSet.urls = [];
-    DlSet.names = [];
+    resetDlSet();
+    var oldDlLink = document.getElementById("download_link");
+    if (oldDlLink) oldDlLink.remove();
+    var oldStatusBox = document.getElementById("download_link_list_box");
+    if (oldStatusBox) oldStatusBox.textContent = "";
 		fillSectionList(featureCollection,this.value);
 
 	});
@@ -545,6 +697,7 @@ function fillSectionList(featureCollection, k) {
 		downloadLinkList = document.createElement('ul');
 		downloadLinkList.id = 'download_link_list';
 		document.getElementById('section_list').appendChild(downloadLinkList);
+		var pendingFileFeatures = [];
     for (var i = 0; i < numberOfLinks; i++) {
 			var linkAttrs = featureCollection.features[k].properties.link[i]['@attributes'];
 			if ((!linkAttrs.wkt || linkAttrs.wkt == '') && (linkAttrs.bbox == '' || linkAttrs.bbox === undefined)) {
@@ -569,7 +722,7 @@ function fillSectionList(featureCollection, k) {
 						}
 						for (var w = 0; w < wktFeatures.length; w++) {
 							wktFeatures[w].attributes = attributes;
-							bboxFiles.addFeatures(wktFeatures[w]);
+							pendingFileFeatures.push(wktFeatures[w]);
 						}
 					}
 				} else {
@@ -583,14 +736,17 @@ function fillSectionList(featureCollection, k) {
 				extArrayNew[3] = extArray[2];
                 		bound = OpenLayers.Bounds.fromArray(extArrayNew);
                 		box = new OpenLayers.Feature.Vector(bound.toGeometry(),attributes);
-                		bboxFiles.addFeatures(box);
+                		pendingFileFeatures.push(box);
 				}
 				//selectFOptions = selectFOptions+"<option value='"+i+"' url='"+linkAttrs.href+"' title='"+linkAttrs.title+"' onclick='highlightFeatureIndexById("+i+",true);' onmouseover='highlightFeatureIndexById("+i+",false);'>"+linkAttrs.title+"</option>";
 			}
 
                	}
+		if (pendingFileFeatures.length > 0) {
+			bboxFiles.addFeatures(pendingFileFeatures);
+		}
 		//set number of links:
-		document.getElementById("number_of_tiles").textContent = " ("+numberOfLinks+"<?php echo " tile(s)"?>"+")";
+		document.getElementById("number_of_tiles").textContent = numberOfLinks + " Kachel(n)";
 
 		if (bboxFiles.features.length >= 1) {//TODO
 			//show mapframe
@@ -614,140 +770,155 @@ function fillSectionList(featureCollection, k) {
       //console.log(bboxFiles.features);
 			bboxFiles.events.on({
 				"featureselected": function(event){
-          var repSelect = document.getElementById("dataset_representation_select");
-          var selected_format = (repSelect && repSelect.selectedIndex >= 0) ? repSelect.options[repSelect.selectedIndex].text : "";
-          selected_format = encodeURIComponent(selected_format.split(" ").splice(-1))
+          var feature = event.feature;
+          var url = normalizeLinkUrl(feature.attributes.url);
+          lastSelectedFeature = feature;
+          lastSelectedUrl = url;
 
-					//console.log(event)
-          //console.log(selected_format)
-        	var feature = event.feature;
-        	var id = feature.attributes.id;
-					var url_tmp = feature.attributes.url;
-
-          // decode uri as long as its encoded
-          // had problemes with already encoded urls
-          if(url_tmp != decodeURIComponent(url_tmp)){
-            url = decodeURIComponent(url_tmp)
-            while(url != url_tmp)
-               url_tmp = url;
-               url = decodeURIComponent(url_tmp)
-          }else{
-              url=url_tmp
-          }
-
-          //console.log(encodeURIComponent(url))
-          //console.log(url)
-          //console.log(feature.attributes.title)
-          if(encodeURIComponent(url).toLowerCase().includes(selected_format.toLowerCase()) || (selected_format.toUpperCase() === "ZIPFILE" && url.toLowerCase().includes(".zip"))){
-            //DlSet.urls.push(btoa(encodeURIComponent(url)));
-            //DlSet.names.push(btoa(feature.attributes.title));
-            DlSet.urls.push(encodeURIComponent(url));
+          if(!DlSet.urlSet.has(url)){
+            DlSet.urlSet.add(url);
+            DlSet.urls.push(url);
             DlSet.names.push(feature.attributes.title);
+            var rawLen = (feature.attributes.length !== undefined && feature.attributes.length !== '') ? parseInt(feature.attributes.length, 10) : null;
+            DlSet.sizes.push((rawLen && !isNaN(rawLen) && rawLen > 0) ? rawLen : null);
           }
-
-      					var oldDlLink = document.getElementById("download_link");
-      					if (oldDlLink) oldDlLink.remove();
-
-                // make enties unique, actually a bad workaround because
-                // openlayers click events are x times the selection
-                DlSet.urls = DlSet.urls.filter((v, i, a) => a.indexOf(v) === i);
-                DlSet.names = DlSet.names.filter((v, i, a) => a.indexOf(v) === i);
-                      					//show Downloadlink
-					//console.log(DlSet.urls.length)
-		//create link do django download servie if more than one tile selected
-		//if (document.getElementById("user_id").getAttribute("value") == 2){
-				//Ticket: For wfs outputFormat v3.2 Links are not working due to "+" being decoded to " " automatically -> Has to be encoded due to that
-  				if(url.includes("+")){
-     				url = url.replace("+", "%2B");
-  				}
-                if(DlSet.urls.length > 1){
-
-                    downloadLink = document.createElement('a');
-                    downloadLink.setAttribute('onclick', "sendtodjango()");
-                    downloadLink.target = '_blank';
-                    downloadLink.id = 'download_link';
-                    downloadLink.textContent = "<?php echo _mb("Start download, a zip file will be mailed to you!");?>";
-                    document.getElementById('section_list').appendChild(downloadLink);
-
-                }else{
-          					downloadLink = document.createElement('a');
-          					downloadLink.href = url;
-          					downloadLink.target = '_blank';
-          					downloadLink.id = 'download_link';
-      					    if (feature.attributes.length == '' || feature.attributes.length === undefined) {
-      						          downloadLink.textContent = feature.attributes.title;
-      					    } else {
-      						          downloadLink.textContent = feature.attributes.title+" - (~"+feature.attributes.length / 1000000+" MB)";
-      					    }
-          					document.getElementById('section_list').appendChild(downloadLink);
-               }
-
-              //console.log(DlSet.urls);
+          scheduleSelectionUiUpdate();
         },
           "featureunselected": function(event) {
                 var feature = event.feature;
-                var id = feature.attributes.id;
-                var url_tmp = feature.attributes.url;
-
-                if(url_tmp != decodeURIComponent(url_tmp)){
-                  url = decodeURIComponent(url_tmp)
-                  while(url != url_tmp)
-                     url_tmp = url;
-                     url = decodeURIComponent(url_tmp)
-                }else{
-                    url=url_tmp
+                var url = normalizeLinkUrl(feature.attributes.url);
+                if(DlSet.urlSet.has(url)){
+                  DlSet.urlSet.delete(url);
+                  var removeIdx = DlSet.urls.indexOf(url);
+                  if(removeIdx !== -1){
+                    DlSet.urls.splice(removeIdx, 1);
+                    DlSet.names.splice(removeIdx, 1);
+                    DlSet.sizes.splice(removeIdx, 1);
+                  }
                 }
-
-
-		            //DlSet.names = arrayRemove(DlSet.names, btoa(feature.attributes.title));
-                //DlSet.urls = arrayRemove(DlSet.urls, btoa(encodeURIComponent(url)));
-                DlSet.names = arrayRemove(DlSet.names, feature.attributes.title);
-                DlSet.urls = arrayRemove(DlSet.urls, encodeURIComponent(url));
-                //console.log(encodeURIComponent(url));
-                //console.log(DlSet.urls.length);
+                scheduleSelectionUiUpdate();
           }
 			});
 		}
 }
 
-function sendtodjango(){
-
-  DlSet.user_id = document.getElementById("user_id").getAttribute("value");
-  DlSet.user_email = document.getElementById("user_email").getAttribute("value");
-  DlSet.user_name = document.getElementById("user_name").getAttribute("value");
-  DlSet.session_id = document.getElementById("session_id").getAttribute("value");
-  DlSet.uuid = uuidv4();
-  DlSet.timestamp = Date.now();
-  DlSet.scriptname = window.location.pathname.substring(window.location.pathname.lastIndexOf('/')+1);
-  DlSet.lang = navigator.language || navigator.userLanguage;
-  host = location.protocol.concat("//").concat(window.location.hostname);
-
-  var DlJSON = {user_id: DlSet.user_id, user_name:DlSet.user_name , session_id:DlSet.session_id , user_email: DlSet.user_email, uuid: DlSet.uuid, timestamp: DlSet.timestamp, scriptname: DlSet.scriptname, names:DlSet.names, urls:DlSet.urls, lang:DlSet.lang};
-  url = host.concat("/manage/download")
-  data = JSON.stringify(DlJSON)
-  //console.log(data)
-
-  fetch(url, {
-    method: "POST",
-    body: data
-  }).then(function(response) {
-    if (response.status === 200) {
-      alert("<?php echo _mb("Download finished!");?>");
-    } else if (response.status === 403) {
-      alert("<?php echo _mb("Unauthorized!");?>");
-    } else if (response.status === 400) {
-      alert("<?php echo _mb("No space left, please try again later!!");?>");
-    } else if (response.status === 409) {
-      alert("<?php echo _mb("Maximum 20 tiles allowed!");?>");
-    } else if (response.status === 418) {
-      alert("<?php echo _mb("Host not in whitelist, please contact an Administrator!");?>");
-    } else if (response.status === 500) {
-      alert("<?php echo _mb("Something went wrong, please contact an Administrator!");?>");
+function normalizeLinkUrl(rawUrl){
+  var url = (rawUrl || "").toString().trim();
+  for(var i = 0; i < 3; i++){
+    if(!/^https?%3A/i.test(url)) break;
+    try {
+      var next = decodeURIComponent(url);
+      if(next === url) break;
+      url = next;
+    } catch(e) {
+      break;
     }
+  }
+  return url.replace(/ /g, "%20");
+}
+
+function getFeedGenerateFrom(){
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var feedUrl = params.get("url") || "";
+    var decoded = feedUrl;
+    for(var i = 0; i < 3; i++){
+      var next = decodeURIComponent(decoded);
+      if(next === decoded) break;
+      decoded = next;
+    }
+    var qIdx = decoded.indexOf("?");
+    if(qIdx !== -1){
+      var fParams = new URLSearchParams(decoded.substring(qIdx + 1));
+      return (fParams.get("generateFrom") || "").toLowerCase();
+    }
+  } catch(e) {}
+  return "";
+}
+
+function renderRemoteListLinks(){
+  var box = document.getElementById("download_link_list_box");
+  if(!box) return;
+  box.textContent = "";
+
+  var decodedUrls = DlSet.urls.map(function(u){
+    return normalizeLinkUrl(u);
   });
 
-sf.square.unselectAll();
-alert("<?php echo _mb("Download started, email will be send to ");?>".concat(DlSet.user_email))
+  var notice = document.createElement("p");
+  notice.style.margin = "4px 0";
+  notice.textContent = "Direkte Linkliste zu den Originaldateien (" + decodedUrls.length + " Links):";
+  box.appendChild(notice);
+
+  var btnRow = document.createElement("div");
+  btnRow.style.margin = "6px 0";
+
+  var copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.textContent = "Alle Links kopieren";
+  copyBtn.style.marginRight = "8px";
+  copyBtn.onclick = function(){
+    var text = decodedUrls.join("\n");
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){
+        copyBtn.textContent = "Kopiert!";
+        setTimeout(function(){ copyBtn.textContent = "Alle Links kopieren"; }, 2000);
+      });
+    } else {
+      window.prompt("Links kopieren (Strg+C):", text);
+    }
+  };
+  btnRow.appendChild(copyBtn);
+
+  var txtBtn = document.createElement("button");
+  txtBtn.type = "button";
+  txtBtn.textContent = "urls.txt herunterladen";
+  txtBtn.onclick = function(){
+    var blob = new Blob([decodedUrls.join("\n") + "\n"], {type: "text/plain;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "urls.txt";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  };
+  btnRow.appendChild(txtBtn);
+  box.appendChild(btnRow);
+
+  var maxVisible = 200;
+  var renderCount = Math.min(decodedUrls.length, maxVisible);
+  var list = document.createElement("ul");
+  list.style.paddingLeft = "20px";
+  var frag = document.createDocumentFragment();
+  for(var i = 0; i < renderCount; i++){
+    var li = document.createElement("li");
+    var a = document.createElement("a");
+    a.href = decodedUrls[i];
+    a.target = "_blank";
+    var label = DlSet.names[i] || decodedUrls[i];
+    if(DlSet.sizes[i] && DlSet.sizes[i] > 0){
+      label += " (~" + formatBytes(DlSet.sizes[i]) + ")";
+    }
+    a.textContent = label;
+    li.appendChild(a);
+    frag.appendChild(li);
+  }
+  list.appendChild(frag);
+  box.appendChild(list);
+  if(decodedUrls.length > maxVisible){
+    var more = document.createElement("p");
+    more.style.fontStyle = "italic";
+    more.textContent = "… und " + (decodedUrls.length - maxVisible) + " weitere Links (alle " + decodedUrls.length + " Links sind vollständig in urls.txt und beim Kopieren enthalten).";
+    box.appendChild(more);
+  }
+}
+
+function formatBytes(bytes){
+  if(!bytes || bytes <= 0) return "";
+  var mb = bytes / (1024 * 1024);
+  if(mb >= 1024) return (mb / 1024).toFixed(2) + " GB";
+  return mb.toFixed(1) + " MB";
 }
 
 
