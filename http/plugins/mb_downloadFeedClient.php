@@ -74,6 +74,7 @@ $localeObj->setCurrentLocale($languageCode);
 }
 
 a { cursor: pointer; }
+.olDragDown {cursor: grabbing !important;}
 label {font-weight: 600;}
 
 .squareItemInactive:after,
