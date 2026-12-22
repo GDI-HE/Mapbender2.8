@@ -25,13 +25,6 @@ function resetDlSet() {
 	lastSelectedUrl = "";
 }
 
-function getSelectedFormatInfo() {
-	var repSelect = document.getElementById("dataset_representation_select");
-	var txt = (repSelect && repSelect.selectedIndex >= 0) ? repSelect.options[repSelect.selectedIndex].text : "";
-	var fmt = encodeURIComponent(txt.split(" ").splice(-1));
-	return { lower: fmt.toLowerCase(), upper: fmt.toUpperCase() };
-}
-
 function scheduleSelectionUiUpdate() {
 	if (selectionUiTimer) return;
 	selectionUiTimer = setTimeout(function() {
@@ -227,8 +220,7 @@ var options = {
   delay: 3,
   drawCentrePoint: true,
   latLonZoomExtension: 0.1,
-  zIndex: 100,
-  gazetteerFrontImageOn: "../img/button_blue_red/gazetteer3_on.png"
+  zIndex: 100
 }
 
 var formContainer = document.createElement('form');
@@ -317,13 +309,6 @@ document.addEventListener('click', function(e) {
 * end of search form
 */
 
-
-	try {
-    		var django = document.getElementById("django").getAttribute("value");
-	}
-	catch(err) {
-  		var django = false;
-	}
 
       function setActiveVpanelTool(toolClass) {
         var sq = mapframe_file_list.div.querySelector('.vpanel .squareItemInactive, .vpanel .squareItemActive');
@@ -817,25 +802,6 @@ function normalizeLinkUrl(rawUrl){
   return url.replace(/ /g, "%20");
 }
 
-function getFeedGenerateFrom(){
-  try {
-    var params = new URLSearchParams(window.location.search);
-    var feedUrl = params.get("url") || "";
-    var decoded = feedUrl;
-    for(var i = 0; i < 3; i++){
-      var next = decodeURIComponent(decoded);
-      if(next === decoded) break;
-      decoded = next;
-    }
-    var qIdx = decoded.indexOf("?");
-    if(qIdx !== -1){
-      var fParams = new URLSearchParams(decoded.substring(qIdx + 1));
-      return (fParams.get("generateFrom") || "").toLowerCase();
-    }
-  } catch(e) {}
-  return "";
-}
-
 function renderRemoteListLinks(){
   var box = document.getElementById("download_link_list_box");
   if(!box) return;
@@ -921,18 +887,6 @@ function formatBytes(bytes){
   return mb.toFixed(1) + " MB";
 }
 
-
-function arrayRemove(arr, value) {
-  return arr.filter(function(ele){
-  return ele != value;
-});
-}
-
-function uuidv4() {
-  return ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c =>
-    (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)
-  )
-}
 
 function drawMetadataPolygons(featureCollection) {
 	 var type = "geojson";
