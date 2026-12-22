@@ -382,6 +382,53 @@ switch ($_REQUEST['method']) {
 		break;
 	case "getDatasetFeedObjectFromUrl" :
 		$datasetFeedUrl = $_REQUEST['url'];
+		$useJsonCache = !(isset($_REQUEST['cache']) && $_REQUEST['cache'] === 'false');
+		$acceptsGzip = isset($_SERVER['HTTP_ACCEPT_ENCODING']) && stripos($_SERVER['HTTP_ACCEPT_ENCODING'], 'gzip') !== false;
+		$cacheDir = (defined('TMPDIR') && TMPDIR !== '') ? rtrim(TMPDIR, '/') . '/' : dirname(__FILE__) . '/../tmp/';
+		$gzCacheFile = $cacheDir . 'mb_dataset_feed_' . md5($datasetFeedUrl) . '.json.gz';
+
+		$cacheIsValid = false;
+		if ($useJsonCache && is_file($gzCacheFile)) {
+			$cacheMtime = @filemtime($gzCacheFile);
+			$mdUuid = '';
+			$parsedFeedUrl = parse_url($datasetFeedUrl);
+			if ($parsedFeedUrl && !empty($parsedFeedUrl['path']) && strpos($parsedFeedUrl['path'], 'mod_inspireDownloadFeed.php') !== false && !empty($parsedFeedUrl['query'])) {
+				$feedQueryParams = array();
+				parse_str($parsedFeedUrl['query'], $feedQueryParams);
+				if (!empty($feedQueryParams['id']) && preg_match('/^[0-9a-fA-F-]{36}$/', $feedQueryParams['id'])) {
+					$mdUuid = $feedQueryParams['id'];
+				}
+			}
+			if ($mdUuid !== '') {
+				$sqlTs = "SELECT EXTRACT(EPOCH FROM lastchanged)::bigint AS ts FROM mb_metadata WHERE uuid = $1";
+				$resTs = db_prep_query($sqlTs, array($mdUuid), array('s'));
+				$rowTs = db_fetch_array($resTs);
+				if ($rowTs && isset($rowTs['ts']) && $cacheMtime !== false && $cacheMtime >= intval($rowTs['ts'])) {
+					$cacheIsValid = true;
+				}
+			} else {
+				if ($cacheMtime !== false && (time() - $cacheMtime) < 3600) {
+					$cacheIsValid = true;
+				}
+			}
+		}
+
+		if ($cacheIsValid) {
+			header('Content-Type: application/json; charset=utf-8');
+			header('Vary: Accept-Encoding');
+			if ($acceptsGzip) {
+				header('Content-Encoding: gzip');
+				header('Content-Length: ' . filesize($gzCacheFile));
+				readfile($gzCacheFile);
+			} else {
+				$rawGz = @file_get_contents($gzCacheFile);
+				$decoded = ($rawGz !== false) ? @gzdecode($rawGz) : false;
+				if ($decoded !== false) {
+					echo $decoded;
+				}
+			}
+			break;
+		}
 		//test url
 		//get feed from remote server
 		$feedConnector = new connector($datasetFeedUrl);
@@ -499,7 +546,25 @@ switch ($_REQUEST['method']) {
 			}
 		}
 		
-		echo $featureCollection->toGeoJSON();
+		$geoJsonOutput = $featureCollection->toGeoJSON();
+		if ($feedXML != false && is_string($geoJsonOutput) && $geoJsonOutput !== '') {
+			$gzData = function_exists('gzencode') ? @gzencode($geoJsonOutput, 6) : false;
+			if ($gzData !== false && (is_dir($cacheDir) || @mkdir($cacheDir, 0775, true))) {
+				$tmpCacheFile = $gzCacheFile . '.tmp.' . getmypid();
+				if (@file_put_contents($tmpCacheFile, $gzData, LOCK_EX) !== false) {
+					@rename($tmpCacheFile, $gzCacheFile);
+				}
+				if ($acceptsGzip) {
+					header('Content-Type: application/json; charset=utf-8');
+					header('Vary: Accept-Encoding');
+					header('Content-Encoding: gzip');
+					header('Content-Length: ' . strlen($gzData));
+					echo $gzData;
+					break;
+				}
+			}
+		}
+		echo $geoJsonOutput;
 		break;
 	default:
 		echo json_encode("Kein Treffer!");
